@@ -1,0 +1,46 @@
+// Values as text, in the way all pages show them.
+
+#pragma once
+
+#include "printer/state.hpp"
+
+#include <optional>
+#include <string>
+
+// "57%" or "--"
+inline std::string reading(std::optional<int> value, const char* unit)
+{
+    return value ? std::to_string(*value) + unit : "--";
+}
+
+// "On", "Off", or "--" while it is not known.
+inline std::string on_off(std::optional<bool> value)
+{
+    return value ? (*value ? "On" : "Off") : "--";
+}
+
+// Toolheads are counted from 1 on the screen.
+inline std::string tool_title(int tool) { return "Toolhead " + std::to_string(tool + 1); }
+
+// "2 h 05 min" or "40 min"
+inline std::string duration(int seconds)
+{
+    const int minutes = seconds / 60;
+    if (minutes < 60) return std::to_string(minutes) + " min";
+    const auto rest = std::to_string(minutes % 60);
+    return std::to_string(minutes / 60) + " h " + (rest.size() < 2 ? "0" : "") + rest + " min";
+}
+
+// "PLA Silk", or "--" when nothing is set.
+inline std::string filament_name(const FilamentState& filament)
+{
+    if (filament.material.empty() || filament.material == "NONE") return "--";
+    const bool plain = filament.subtype.empty() || filament.subtype == "NONE" || filament.subtype == filament.material;
+    return plain ? filament.material : filament.material + " " + filament.subtype;
+}
+
+// The sensitivity of a detector.
+inline std::string level_name(const std::string& level)
+{
+    return level == "low" ? "Low" : level == "medium" ? "Medium" : level == "high" ? "High" : "--";
+}

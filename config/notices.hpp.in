@@ -1,0 +1,14 @@
+// The license texts of the libraries and icons inside the program. CMake fills them in.
+
+#pragma once
+
+inline constexpr char license_notices[] = R"NOTICE(LVGL
+
+@LVGL_LICENSE@
+json-c
+
+@JSONC_LICENSE@
+Eclipse Paho MQTT C Client
+
+@PAHO_LICENSE@
+@ICONS_LICENSE@)NOTICE";

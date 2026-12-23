@@ -1,0 +1,269 @@
+// Translates the interface with the language files that are installed on the printer.
+
+#include "ui/translator.hpp"
+
+#include "util/json.hpp"
+
+#include <algorithm>
+#include <iterator>
+#include <unistd.h>
+
+namespace {
+constexpr const char* english_code = "en-GB";
+constexpr Translator::Language languages[]{
+    {english_code, "English"}, {"de-DE", "German"}, {"es-ES", "Spanish"}, {"fr-FR", "French"},
+    {"he-IL", "Hebrew"}, {"ja-JP", "Japanese"}, {"ko-KR", "Korean"}, {"pt-BR", "Portuguese"},
+    {"ru-RU", "Russian"}, {"tr-TR", "Turkish"}, {"zh-CN", "Chinese (Simplified)"},
+    {"zh-TW", "Chinese (Traditional)"}};
+
+// Where this interface words something differently from the installed files: the key of the entry that means the
+// same.
+struct Alias {
+    const char* english;
+    const char* key;
+};
+constexpr Alias aliases[]{
+    {"Resolved, Resume Printing", "resolve_continue_print"},
+    {"Advanced options", "advanced_options"},
+    {"Calibration completed", "cali_complete"},
+    {"Cannot print yet", "cannot_print"},
+    {"Checking build plate", "checking_plate_tip"},
+    {"Checking toolheads", "checking_toolheads"},
+    {"Cleaning nozzle", "cleaning_nozzle"},
+    {"Attach", "take"},
+    {"Attach toolhead", "take_extruder"},
+    {"Park toolhead", "replace_extruder"},
+    {"Park", "replace_extruder"},
+    {"Device name", "device_name"},
+    {"Empty", "not_filament"},
+    {"Extrude", "EXTRUDE"},
+    {"Extrude again", "extrude_again"},
+    {"Extruding", "extruding"},
+    {"Failed", "fail"},
+    {"Feeding filament", "feeding"},
+    {"Filament loaded", "filament_auto_load_finish"},
+    {"Filament setup", "config_filament"},
+    {"Forget saved network?", "delete_wifi_tip"},
+    {"Heating Nozzle", "nozzle_heating"},
+    {"High flow", "high_flow"},
+    {"Standard", "standard_flow"},
+    {"Homing", "homing"},
+    {"Keep printing", "continue"},
+    {"Keep going", "continue"},
+    {"Go back", "return_edit"},
+    {"Is every nozzle free of dirt and leftover filament? Otherwise the offsets can be wrong.", "confirm_skip_clean_toolhead_tip"},
+    {"Skip cleaning", "skip_clean"},
+    {"This file does not say which filaments it needs, so it may not be made for this printer. The print can fail or damage the printer. "
+     "Continue anyway?", "gcode_file_unknown_tip"},
+    {"Resume", "recover"},
+    {"Insert a USB drive first", "insert_usb"},
+    {"Job complete", "completed"},
+    {"Load filament", "load_material"},
+    {"Loading", "auto_filament_loading"},
+    {"Loading filament", "auto_loading_filament"},
+    {"Manual loading", "manual_load"},
+    {"Manual leveling complete", "manual_level_success"},
+    {"Measuring motor resonance", "motor_denoising"},
+    {"Measuring vibration", "calibrating_vibration"},
+    {"Measuring toolhead offset", "extruder_cali"},
+    {"No USB files found", "empty_gcode_file"},
+    {"No local files found", "empty_gcode_file"},
+    {"No device messages", "msg_empty"},
+    {"No filament loaded", "not_filament"},
+    {"Nozzle temperature", "nozzle_temp"},
+    {"Password", "wifi_password"},
+    {"Preheating bed", "bed_preheating"},
+    {"Preheating chamber", "cavity_temp_adjusting"},
+    {"Priming nozzle", "pre_extruding"},
+    {"Print complete", "completed"},
+    {"Print preferences", "print_preferences"},
+    {"Continue the saved job?", "power_loss_restore_tip"},
+    {"The printer lost power during a print. Continue the saved job?", "power_loss_restore_tip"},
+    {"Purge", "flushing"},
+    {"Purging old filament", "flushing"},
+    {"Recover", "recover"},
+    {"Refilling filament", "auto_reload_filament"},
+    {"Restoring print", "power_loss_restoring_tip"},
+    {"Resume", "recover"},
+    {"Resuming print", "resuming_print"},
+    {"Retract", "RETRACT"},
+    {"Saved networks", "saved_network"},
+    {"Scan for help", "scan_for_tip"},
+    {"Checking bed", "bed_detecting"},
+    {"Not now", "later"},
+    {"Stop print", "abort_print"},
+    {"Stop calibration?", "tip_exit_calibration"},
+    {"Exit calibration?", "tip_exit_calibration"},
+    {"Stop loading?", "exit_auto_load_filament_tip"},
+    {"Stop unloading?", "exit_unloading_filament_tip"},
+    {"Troubleshoot", "go_resolve"},
+    {"Unloading filament", "filament_unloading"},
+    {"Unloading failed", "unload_filament_fail"},
+    {"Unload filament", "unload"},
+    {"Turn on", "open"},
+    {"Turn off", "close"},
+    {"This can affect the quality of the print.", "lower_fan_speed_tip"},
+    {"Less air passes through the filter then.", "lower_inner_fan_speed_tip"},
+    {"The chamber is very warm, which can clog the extruder. Resume?", "cavity_temp_high"},
+    {"AI monitoring sees less without the light. Turn it off?", "close_light_ai_tip"},
+    {"Check that no print or tool is near the bed and the toolhead.", "move_z_tip"},
+    {"Lubricate", "add_grease"},
+    {"Open the filter cover, take the old filter out and put the new one in.", "change_filter_tip"},
+    {"Put lithium grease on the 3 steel balls of each toolhead.", "add_grease_tip"},
+    {"Wipe the contact pins of all toolheads and of the carriage with the cloth that came with the printer.", "clean_pogo_tip"},
+    {"Export to USB", "export_to_usb"},
+    {"Close Root Access", "close_open_root"},
+    {"Maximum Compatibility", "wifi_compatible"},
+    {"Calibrate Now", "go_calibrate"},
+    {"Print cancelled", "print_cancelled"},
+    {"Select the toolheads to unload.", "select_nozzle_unload_tip"},
+    {"Temperature", "temperature"},
+    {"Screen Timeout", "close_screen_timeout"},
+    {"Estimated time", "estimated"},
+    {"Cooling nozzle", "extruder_cooling"},
+    {"Use motor vibration compensation", "motor_denoise"},
+    {"Disconnected", "disconnected"}};
+
+// The installed font that has the letters of a language.
+const char* font_file(const std::string& language)
+{
+    if (language == "he-IL") return "NotoSansHebrew-Regular.ttf";
+    if (language == "ko-KR") return "NanumGothic-Regular.ttf";
+    if (language == "zh-CN" || language == "zh-TW" || language == "ja-JP") return "HarmonyOS_Sans_SC_Regular.ttf";
+    return "Roboto-Medium.ttf";
+}
+
+// The size of one of the built-in fonts.
+int pixel_size(const lv_font_t* font)
+{
+    if (font == &lv_font_montserrat_24) return 24;
+    if (font == &lv_font_montserrat_18) return 18;
+    if (font == &lv_font_montserrat_16) return 16;
+    return 14;
+}
+}
+
+// Starts in English. Nothing is read before a language is selected.
+Translator::Translator(std::string resources, std::string additions)
+    : resources_(std::move(resources)), additions_(std::move(additions))
+{}
+
+// Frees the fonts that were loaded.
+Translator::~Translator()
+{
+    for (const auto& entry : fonts_) {
+        if (entry.second) lv_tiny_ttf_destroy(entry.second);
+    }
+}
+
+// The file with the strings of a language.
+std::string Translator::locale_path(const std::string& code) const
+{
+    return resources_ + "/locales/" + code + ".json";
+}
+
+// English always works, even without any files.
+std::vector<Translator::Language> Translator::available() const
+{
+    std::vector<Language> result;
+    std::copy_if(std::begin(languages), std::end(languages), std::back_inserter(result), [this](const Language& language) {
+        return language.code == std::string(english_code) || access(locale_path(language.code).c_str(), R_OK) == 0;
+    });
+    return result;
+}
+
+// Builds the table from English to the new language. The installed files share their keys, so the English file leads
+// to the translation. Aliases and added translations come after that.
+void Translator::select(const std::string& code)
+{
+    const bool known = std::any_of(std::begin(languages), std::end(languages),
+                                   [&code](const Language& language) { return code == language.code; });
+    if (!known) return;
+    strings_.clear();
+    composed_.clear();
+    language_ = english_code;
+    if (code == english_code) return;
+    const auto english = json::load(locale_path(english_code));
+    const auto local = json::load(locale_path(code));
+    if (!json_object_is_type(english.get(), json_type_object) || !local) return;
+    language_ = code;
+    json_object_object_foreach(english.get(), key, entry) {
+        const auto source = json::text(entry);
+        const auto translated = json::text(json::get(local.get(), key));
+        // Strings with placeholders are built differently here, so they stay in English.
+        if (source.empty() || translated.empty() || translated.find('%') != std::string::npos) continue;
+        strings_.emplace(source, translated);
+    }
+    for (const auto& alias : aliases) {
+        const auto translated = json::text(json::get(local.get(), alias.key));
+        if (!translated.empty() && translated.find('%') == std::string::npos) strings_.emplace(alias.english, translated);
+    }
+    if (additions_.empty()) return;
+    const auto added = json::load(additions_ + "/" + code + ".json");
+    if (!json_object_is_type(added.get(), json_type_object)) return;
+    json_object_object_foreach(added.get(), words, meaning) {
+        const auto translated = json::text(meaning);
+        if (!translated.empty()) strings_[words] = translated;
+    }
+}
+
+// Reads one of the files with explanations, and keeps it.
+const std::map<std::string, std::string>& Translator::texts(const std::string& file)
+{
+    const auto [item, inserted] = texts_.try_emplace(file);
+    if (!inserted) return item->second;
+    const auto document = json::load(resources_ + "/text/" + file + ".json");
+    if (!json_object_is_type(document.get(), json_type_object)) return item->second;
+    json_object_object_foreach(document.get(), key, value) item->second.emplace(key, json::text(value));
+    return item->second;
+}
+
+// Looks in the current language first and then in English.
+Translator::Explanation Translator::explain(const std::string& number, bool mainland)
+{
+    const auto find = [&number](const std::map<std::string, std::string>& all) {
+        const auto found = all.find(number);
+        return found == all.end() ? std::string() : found->second;
+    };
+    auto entry = find(texts("exception_" + language_));
+    if (entry.empty()) entry = find(texts(std::string("exception_") + english_code));
+    if (entry.empty()) return {};
+    // "Title_Text"
+    const auto split = entry.find('_');
+    if (split == std::string::npos) return {"", entry, find(texts(mainland ? "qr_url_zh" : "qr_url_en"))};
+    return {entry.substr(0, split), entry.substr(split + 1), find(texts(mainland ? "qr_url_zh" : "qr_url_en"))};
+}
+
+// Looks up the whole text, and then the parts between bars, such as in "Filament | PLA".
+const std::string& Translator::translate(const std::string& english) const
+{
+    const auto found = strings_.find(english);
+    if (found != strings_.end()) return found->second;
+    if (strings_.empty() || english.find(" | ") == std::string::npos) return english;
+    // "Name | value": each part by itself.
+    const auto known = composed_.find(english);
+    if (known != composed_.end()) return known->second;
+    std::string result;
+    for (std::size_t start = 0; start <= english.size();) {
+        const auto end = std::min(english.find(" | ", start), english.size());
+        const auto part = strings_.find(english.substr(start, end - start));
+        result += (start ? " | " : "") + (part == strings_.end() ? english.substr(start, end - start) : part->second);
+        start = end + 3;
+    }
+    if (composed_.size() >= 200) composed_.clear();
+    return composed_[english] = std::move(result);
+}
+
+// Loads a font when it is first needed. Falls back to the built-in one if that fails.
+const lv_font_t* Translator::font(const lv_font_t* latin)
+{
+    if (language_ == english_code) return latin;
+    const std::string file = font_file(language_);
+    const auto [item, inserted] = fonts_.try_emplace({file, pixel_size(latin)}, nullptr);
+    if (inserted) {
+        item->second = lv_tiny_ttf_create_file(("A:" + resources_ + "/font/" + file).c_str(), pixel_size(latin));
+        // The Montserrat font also carries the interface symbols.
+        if (item->second) item->second->fallback = latin;
+    }
+    return item->second ? item->second : latin;
+}
