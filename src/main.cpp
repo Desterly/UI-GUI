@@ -121,7 +121,7 @@ int run(const Arguments& arguments)
         options.wifi = &wifi;
         options.storage = &storage;
         options.system = &system;
-        if (arguments.power_down) options.display_power = [&power](bool on) { power.set(on); };
+        if (arguments.power_down) options.display_power = [&power](bool on) { return power.set(on); };
         Ui ui(display, printer, printer.state(), std::move(options));
         ui.start();
         auto refresh_at = Clock::now();

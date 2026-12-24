@@ -17,7 +17,7 @@ Ui::Ui(lv_display_t* display, Moonraker& printer, const PrinterState& state, Opt
     : printer_(printer), state_(state), options_(std::move(options)), root_(lv_display_get_screen_active(display)),
       translator_(options_.resources, options_.translations), settings_(options_.preferences), widgets_(display, translator_),
       dialogs_(root_, widgets_), alerts_(*this, root_, widgets_),
-      sleeper_(display, options_.display_power)
+      sleeper_(display, widgets_, options_.display_power)
 {
     lv_obj_remove_flag(root_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(root_, lv_color_hex(theme::background), 0);

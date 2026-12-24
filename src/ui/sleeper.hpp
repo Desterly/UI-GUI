@@ -6,11 +6,13 @@
 
 #include <functional>
 
+class Widgets;
+
 // Turns the display off after a time without touches. The next tap only wakes it.
 class Sleeper {
 public:
-    // power(false) switches the panel off. Without it the screen is only drawn black.
-    Sleeper(lv_display_t* display, std::function<void(bool on)> power);
+    // power(false) switches the panel off, and returns whether that worked. If not, the screen is only drawn black.
+    Sleeper(lv_display_t* display, const Widgets& widgets, std::function<bool(bool on)> power);
     ~Sleeper();
     Sleeper(const Sleeper&) = delete;
     Sleeper& operator=(const Sleeper&) = delete;
@@ -25,7 +27,8 @@ private:
     void wake();
 
     lv_display_t* display_;
-    std::function<void(bool on)> power_;
+    const Widgets& make_;
+    std::function<bool(bool on)> power_;
     // Covers the page while asleep, and catches the tap that wakes the display.
     lv_obj_t* cover_ = nullptr;
 };

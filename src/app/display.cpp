@@ -58,15 +58,15 @@ DisplayPower::~DisplayPower()
 }
 
 // Uses the framebuffer's blanking call. `on_` only changes when the driver accepted it.
-void DisplayPower::set(bool on)
+bool DisplayPower::set(bool on)
 {
-    if (on == on_ || fd_ < 0) return;
+    if (on == on_ || fd_ < 0) return on == on_;
     if (ioctl(fd_, FBIOBLANK, on ? FB_BLANK_UNBLANK : FB_BLANK_POWERDOWN) == 0) {
         on_ = on;
-        return;
+        return true;
     }
-    // Drivers without blanking keep the black screen that is already drawn.
     std::perror("Could not switch the display");
+    return false;
 }
 
 // Goes through the input devices in order and picks the first that reports touch coordinates.

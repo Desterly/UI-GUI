@@ -18,6 +18,7 @@
 #include "ui/screens/timelapse.hpp"
 #include "ui/ui.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -50,6 +51,8 @@ struct Fixture {
     lv_display_t* display;
     std::unique_ptr<Ui> ui;
     std::vector<bool> power;
+    // Whether the panel can be switched off and on.
+    bool power_works = true;
 
     // `connect` waits until the printer is ready. Paths of a real printer are taken out, so that a test never reads
     // them.
@@ -60,7 +63,7 @@ struct Fixture {
         lv_display_set_buffers(display, pixels.data(), nullptr, pixels.size() * 4, LV_DISPLAY_RENDER_MODE_FULL);
         lv_display_set_flush_cb(display, [](lv_display_t* target, const lv_area_t*, uint8_t*) { lv_display_flush_ready(target); });
         if (options.translations.find("/home/lava") == 0) options.translations.clear();
-        options.display_power = [this](bool on) { power.push_back(on); };
+        options.display_power = [this](bool on) { power.push_back(on); return power_works; };
         ui = std::make_unique<Ui>(display, printer, printer.state(), std::move(options));
         ui->start();
         if (connect && !run_until(mock, printer, [this] { return printer.state().ready; }, 5, [this] { ui->refresh(); })) {
@@ -763,6 +766,10 @@ TEST(the_display_powers_down_and_wakes)
     CHECK(f.ui->asleep());
     CHECK_EQUAL(f.power.size(), 1U);
     CHECK(!f.power[0]);
+    // Remote viewers can read why there is no page.
+    f.screenshot("sleeping");
+    const auto lit = [] { return std::any_of(pixels.begin(), pixels.end(), [](uint32_t pixel) { return pixel & 0xffffff; }); };
+    CHECK(lit());
     // A job that starts now changes the screen underneath, and must not light the display.
     f.status(R"({"print_stats": {"state": "printing"}, "machine_state_manager": {"main_state": 1}})");
     CHECK(f.ui->is_open<PrintScreen>());
@@ -772,6 +779,11 @@ TEST(the_display_powers_down_and_wakes)
     CHECK(!f.ui->asleep());
     CHECK_EQUAL(f.power.size(), 2U);
     CHECK(f.power[1]);
+    // Without a switch, the page has to turn black.
+    f.power_works = false;
+    offset += 901 * 1000;
+    f.settle();
+    CHECK(f.ui->asleep() && !lit());
 }
 
 TEST(the_display_can_stay_on_while_printing)

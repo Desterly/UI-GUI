@@ -17,8 +17,8 @@ public:
     ~DisplayPower();
     DisplayPower(const DisplayPower&) = delete;
     DisplayPower& operator=(const DisplayPower&) = delete;
-    // Does nothing when the panel is already in that state.
-    void set(bool on);
+    // Returns whether the panel is in that state now.
+    bool set(bool on);
 
 private:
     int fd_;
