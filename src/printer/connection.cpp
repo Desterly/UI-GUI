@@ -158,6 +158,7 @@ void Moonraker::subscribe()
     add("exclude_object", {"objects", "excluded_objects", "current_object"});
     add("bed_mesh", {"progress"});
     add("stepper_resonance_calibrate", {"state", "auto_enable"});
+    add("timelapse", {"is_active"});
     add("defect_detection", {"main_enable", "noodle", "clean_bed", "wraphead"});
     add("purifier", {"power_detected", "mode", "inner_fan", "exhaust_fan", "inner_fan_work_time",
                      "critical_chamber_temp"});

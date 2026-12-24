@@ -499,6 +499,25 @@ TEST(update_reports_are_read)
     CHECK_EQUAL(indicators.snapshot().update.percent, 35);
 }
 
+TEST(the_camera_answers_and_reports)
+{
+    DeviceIndicators indicators("tcp://127.0.0.1:1");
+    const auto send = [&](const char* topic, const std::string& text) { indicators.decode(topic, text.data(), static_cast<int>(text.size())); };
+    // The answer to somebody else.
+    send("camera/response", R"({"id": 7, "result": {"monitoring": true, "timelapse": false}})");
+    CHECK(indicators.snapshot().camera == Signal::unknown);
+    // The thread clears the state while there is no broker, so this looks right after each message.
+    const auto own = R"({"id": )" + std::to_string(DeviceIndicators::camera_question_id);
+    CHECK(wait_for([&] {
+        send("camera/response", own + R"(, "result": {"monitoring": false, "timelapse": false}})");
+        return indicators.snapshot().camera == Signal::off;
+    }));
+    CHECK(wait_for([&] {
+        send("camera/notification", R"({"method": "notify_camera_status_change", "params": [{"monitoring": true}]})");
+        return indicators.snapshot().camera == Signal::on;
+    }));
+}
+
 TEST(the_catalog_is_consistent)
 {
     for (const auto& vendor : filament_vendors()) CHECK(!filament_materials(vendor).empty());

@@ -21,11 +21,16 @@ using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
 constexpr char cloud_topic[] = "mqtt_agent/notification";
 constexpr char camera_topic[] = "camera/notification";
+constexpr char camera_request_topic[] = "camera/request";
+constexpr char camera_response_topic[] = "camera/response";
 constexpr char system_topic[] = "system/notification";
 // An installation takes about 5 minutes, and reports its progress all the time.
 constexpr auto update_silence = 900s;
 // How long a service that is still alive may take to report again after the broker returned.
 constexpr auto update_return = 60s;
+// The camera service only reports changes, so its state is asked for once. It may start later than this program.
+constexpr auto camera_question_interval = 5s;
+constexpr int camera_questions = 12;
 
 // Whether a wireless interface has a link. Returns `unknown` when Linux does not say.
 Signal wifi_link()
@@ -107,6 +112,8 @@ void DeviceIndicators::listen(const std::string& broker)
                                            MQTTCLIENT_PERSISTENCE_NONE, nullptr) == MQTTCLIENT_SUCCESS;
     auto wifi_due = Clock::time_point{};
     auto connect_due = Clock::time_point{};
+    auto question_due = Clock::time_point{};
+    int questions_left = 0;
     while (!stopping_) {
         const auto now = Clock::now();
         if (now >= wifi_due) {
@@ -130,14 +137,24 @@ void DeviceIndicators::listen(const std::string& broker)
                 if (MQTTClient_connect(client, &options) == MQTTCLIENT_SUCCESS) {
                     if (MQTTClient_subscribe(client, cloud_topic, 0) != MQTTCLIENT_SUCCESS ||
                         MQTTClient_subscribe(client, camera_topic, 0) != MQTTCLIENT_SUCCESS ||
+                        MQTTClient_subscribe(client, camera_response_topic, 0) != MQTTCLIENT_SUCCESS ||
                         MQTTClient_subscribe(client, system_topic, 0) != MQTTCLIENT_SUCCESS) {
                         MQTTClient_disconnect(client, 0);
                     }
+                    question_due = {};
+                    questions_left = camera_questions;
                 }
                 connect_due = Clock::now() + 3s;
             }
             std::this_thread::sleep_for(200ms);
             continue;
+        }
+        if (camera_ == Signal::unknown && questions_left > 0 && now >= question_due) {
+            const auto question = R"({"jsonrpc":"2.0","method":"camera.get_status","params":{},"id":)" +
+                                  std::to_string(camera_question_id) + "}";
+            MQTTClient_publish(client, camera_request_topic, static_cast<int>(question.size()), question.data(), 0, 0, nullptr);
+            question_due = now + camera_question_interval;
+            --questions_left;
         }
         char* topic = nullptr;
         int length = 0;
@@ -196,19 +213,26 @@ void DeviceIndicators::decode(const std::string& topic, const void* payload, int
         update_lost_ = false;
         update_back_.reset();
     }
-    if (topic == camera_topic && method == "notify_camera_status_change") {
-        auto* monitoring = json::get(params, "monitoring");
-        auto* timelapse = json::get(params, "timelapse");
-        if (json_object_is_type(monitoring, json_type_boolean)) {
-            monitoring_ = json_object_get_boolean(monitoring) ? Signal::on : Signal::off;
-        }
-        if (json_object_is_type(timelapse, json_type_boolean)) {
-            timelapse_ = json_object_get_boolean(timelapse) ? Signal::on : Signal::off;
-        }
-        if (monitoring_ == Signal::on || timelapse_ == Signal::on) {
-            camera_ = Signal::on;
-        } else if (monitoring_ == Signal::off || timelapse_ == Signal::off) {
-            camera_ = Signal::off;
-        }
+    if (topic == camera_topic && method == "notify_camera_status_change") read_camera(params);
+    if (topic == camera_response_topic && json::integer(json::get(message.get(), "id")) == camera_question_id) {
+        read_camera(json::get(message.get(), "result"));
+    }
+}
+
+// The camera is in use while somebody watches it in the app, or while it records a time-lapse video.
+void DeviceIndicators::read_camera(json_object* report)
+{
+    auto* monitoring = json::get(report, "monitoring");
+    auto* timelapse = json::get(report, "timelapse");
+    if (json_object_is_type(monitoring, json_type_boolean)) {
+        monitoring_ = json_object_get_boolean(monitoring) ? Signal::on : Signal::off;
+    }
+    if (json_object_is_type(timelapse, json_type_boolean)) {
+        timelapse_ = json_object_get_boolean(timelapse) ? Signal::on : Signal::off;
+    }
+    if (monitoring_ == Signal::on || timelapse_ == Signal::on) {
+        camera_ = Signal::on;
+    } else if (monitoring_ == Signal::off || timelapse_ == Signal::off) {
+        camera_ = Signal::off;
     }
 }

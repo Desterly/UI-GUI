@@ -231,6 +231,8 @@ struct KlipperStatus {
     std::optional<int> chamber_limit;
     std::array<std::optional<bool>, 4> preferences{};
     std::array<std::optional<bool>, 4> detector{};
+    // The camera is taking pictures for a time-lapse video of this print.
+    std::optional<bool> recording;
     // Spaghetti, foreign object, nozzle clumping and entanglement: "low", "medium" or "high".
     std::array<std::string, 4> sensitivity{};
     std::vector<PrintObject> objects;

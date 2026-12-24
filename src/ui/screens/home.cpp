@@ -28,6 +28,12 @@ const char* signal_text(Signal signal, const char* on, const char* off)
     return signal == Signal::on ? on : signal == Signal::off ? off : "Waiting for status";
 }
 
+// Klipper knows about recordings itself. Only the camera service knows whether somebody is watching.
+Signal camera_signal(const PrinterState& state, const Indicators& signals)
+{
+    return state.recording == true ? Signal::on : signals.camera;
+}
+
 // There is something to see on the print page.
 bool has_job(const PrinterState& state)
 {
@@ -117,7 +123,7 @@ void HomeScreen::update()
     make_.set(bed_, reading(state_.bed, "°C"));
     make_.set(chamber_, reading(state_.chamber, "°C"));
     const auto& signals = ui_.indicators();
-    tint_glyph(connections_[0], signals.camera);
+    tint_glyph(connections_[0], camera_signal(state_, signals));
     tint_glyph(connections_[1], signals.cloud);
     tint_glyph(connections_[2], signals.wifi);
     update_job();
@@ -198,7 +204,7 @@ void show_printer_status(Ui& ui)
     const char* const rows[][2]{
         {"Wi-Fi", signal_text(signals.wifi, "Connected", "Disconnected")},
         {"Cloud", signal_text(signals.cloud, "Connected", "Disconnected")},
-        {"Camera", signal_text(signals.camera, "Monitoring or recording", "Idle")}};
+        {"Camera", signal_text(camera_signal(state, signals), "Live view or recording", "Idle")}};
     int top = 86;
     for (const auto& row : rows) {
         make.text(card, row[0], 16, top, 94, &lv_font_montserrat_14, theme::subtle);

@@ -168,6 +168,7 @@ void Moonraker::update_job(json_object* status)
         update(state_.preferences[index], json::flag(get(task, preferences[index])));
     }
     update(state_.sensitivity[static_cast<int>(Detector::entangle)], get(task, "filament_entangle_sen"));
+    update(state_.recording, json::flag(get(get(status, "timelapse"), "is_active")));
     auto* detector = get(status, "defect_detection");
     update(state_.detector[0], json::flag(get(detector, "main_enable")));
     update(state_.detector[1], json::flag(get(get(detector, "noodle"), "enable")));

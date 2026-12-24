@@ -10,6 +10,8 @@
 #include <string>
 #include <thread>
 
+struct json_object;
+
 // The state of an indicator. `unknown` until something has reported it.
 enum class Signal { unknown, off, on };
 
@@ -35,6 +37,8 @@ struct Indicators {
 // Listens to the broker in a thread of its own. snapshot() can be called from any thread.
 class DeviceIndicators {
 public:
+    // Tells the camera's answer to this program from its answers to others, which arrive on the same topic.
+    static constexpr int camera_question_id = 735041907;
     // Starts listening at once, and connects again whenever the broker goes away.
     explicit DeviceIndicators(std::string broker = "tcp://127.0.0.1:1883");
     ~DeviceIndicators();
@@ -47,6 +51,8 @@ public:
 
 private:
     void listen(const std::string& broker);
+    // Stores the parts of a camera report that are there.
+    void read_camera(json_object* report);
 
     std::atomic<bool> stopping_{false};
     std::atomic<Signal> wifi_{Signal::unknown};

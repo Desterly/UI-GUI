@@ -387,6 +387,14 @@ TEST(a_new_job_opens_the_print_screen)
     CHECK(!f.ui->is_open<PrintScreen>());
 }
 
+TEST(a_recording_shows_as_camera_in_use)
+{
+    Fixture f;
+    f.status(R"({"timelapse": {"is_active": true}})");
+    show_printer_status(*f.ui);
+    CHECK(f.shows("Live view or recording"));
+}
+
 TEST(deleting_a_file_returns_to_the_list)
 {
     Fixture f;
