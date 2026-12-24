@@ -30,6 +30,13 @@ bool PrinterState::homed_all() const
            homed.find('z') != std::string::npos;
 }
 
+// Only counts where the tag could be linked.
+bool PrinterState::has_new_tag(int tool) const
+{
+    const auto& slot = filament[tool];
+    return spoolman.can_link() && spoolman.connected == true && slot.spool == 0 && !slot.tag.empty();
+}
+
 // Compares with the name that Klipper gives.
 bool PrinterState::is_active_tool(int tool) const
 {

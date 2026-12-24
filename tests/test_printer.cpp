@@ -794,5 +794,101 @@ TEST(remaining_time_follows_the_slicer)
     CHECK_EQUAL(*remaining_seconds(state), 3000);
 }
 
+namespace {
+// Moonraker and Klipper with SpoolLink, and one spool.
+struct SpoolFixture : Fixture {
+    explicit SpoolFixture(const char* components = R"(["spoolman", "spoollink"])", bool macro = true)
+    {
+        mock.answer("server.info", std::string(R"({"klippy_state": "ready", "components": )") + components + "}");
+        mock.answer("printer.objects.list", macro ? R"({"objects": ["gcode_macro SET_SPOOL_ID"]})" : R"({"objects": []})");
+        mock.answer("server.spoolman.status", R"({"spoolman_connected": true, "spool_id": null})");
+        spool("");
+        // The first connection was made without all this.
+        mock.drop_connection();
+        until([this] { return !state.connected; });
+        connect();
+        settle();
+    }
+    // What Spoolman says about spool 5.
+    void spool(const std::string& tags)
+    {
+        mock.answer("server.spoolman.proxy", R"({"id": 5, "remaining_weight": 640, "extra": {"card_uids": "\")" + tags + R"(\""}, "filament": {"material": "PLA"}})");
+    }
+    void tag() { status(R"({"filament_detect": {"info": [{"CARD_UID": 0}, {"CARD_UID": [4, 162, 0, 255]}, {}, {}]}})"); }
+};
+}
+
+TEST(spoolman_is_found_by_its_components)
+{
+    {
+        Fixture plain;
+        CHECK(!plain.state.spoolman.available && plain.mock.count("server.spoolman.status") == 0);
+    }
+    {
+        SpoolFixture f(R"(["spoolman"])");
+        CHECK(f.state.spoolman.available && !f.state.spoolman.can_link());
+        CHECK(f.state.spoolman.connected == true);
+        CHECK(f.printer.activate_spool(5));
+        f.settle();
+        CHECK_EQUAL(f.mock.count("server.spoolman.post_spool_id"), 1U);
+        f.mock.notify("notify_active_spool_set", R"([{"spool_id": 5}])");
+        f.settle();
+        CHECK_EQUAL(f.state.spoolman.active, 5);
+        CHECK(!f.printer.assign_spool(1, 5));
+    }
+    {
+        SpoolFixture f(R"(["spoolman", "spoollink"])", false);
+        CHECK(!f.state.spoolman.can_link());
+    }
+    SpoolFixture f;
+    CHECK(f.state.spoolman.can_link());
+    f.mock.notify("notify_spoolman_status_changed", R"([{"spoolman_connected": false}])");
+    f.settle();
+    CHECK(f.state.spoolman.connected == false);
+}
+
+TEST(a_new_tag_is_linked_to_a_spool)
+{
+    SpoolFixture f;
+    f.tag();
+    CHECK_EQUAL(f.state.filament[1].tag, "04A200FF");
+    CHECK(f.state.has_new_tag(1) && !f.state.has_new_tag(0) && !f.state.has_new_tag(2));
+    CHECK(f.printer.assign_spool(1, 5));
+    CHECK(!f.printer.assign_spool(2, 5));
+    f.settle();
+    CHECK_EQUAL(f.mock.scripts().back(), "SET_SPOOL_ID CHANNEL=1 SPOOL_ID=5");
+    // The command has returned, but nothing has happened yet.
+    CHECK_EQUAL(f.state.message, "Setting spool...");
+    f.status(R"({"print_task_config": {"filament_spool_id": [0, 5, 0, 0]}})");
+    CHECK_EQUAL(f.state.message, "Setting spool...");
+    f.spool("04A200FF");
+    CHECK(f.until([&] { return f.state.message == "Spool set and tag linked"; }));
+    CHECK(!f.state.has_new_tag(1));
+    CHECK_EQUAL(std::lround(*f.state.spoolman.find(5)->grams), 640);
+}
+
+TEST(a_spool_is_removed_or_refused)
+{
+    SpoolFixture f;
+    f.status(R"({"print_task_config": {"filament_spool_id": [5, 0, 0, 0]}, "toolhead": {"extruder": "extruder"}, "extruder": {"state": "ACTIVATE"}})");
+    CHECK(!f.printer.assign_spool(1, 0));
+    CHECK_EQUAL(f.printer.refusal(), "This toolhead has no spool");
+    f.printing();
+    CHECK(!f.printer.assign_spool(0, 0));
+    f.printing("paused");
+    CHECK(f.printer.assign_spool(0, 0));
+    f.settle();
+    CHECK_EQUAL(f.mock.scripts().back(), "SET_SPOOL_ID CHANNEL=0 SPOOL_ID=0");
+    f.status(R"({"print_task_config": {"filament_spool_id": [0, 0, 0, 0]}})");
+    CHECK_EQUAL(f.state.message, "Spool removed");
+    // A failed command is not waited for.
+    f.mock.refuse_once(script, "Unknown command");
+    CHECK(f.printer.assign_spool(0, 5));
+    f.settle();
+    CHECK_EQUAL(f.state.message, "Unknown command");
+    CHECK(f.printer.assign_spool(0, 5));
+}
+
+
 // Runs the tests that match the argument, or all of them.
 int main(int argc, char** argv) { return check::run(argc, argv); }

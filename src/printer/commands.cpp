@@ -17,6 +17,8 @@ namespace {
 // The nozzle of a running job is kept at or above this, so that the filament cannot get stuck in it.
 constexpr int minimum_printing_temperature = 170;
 constexpr int maximum_nozzle_temperature = 300;
+// SpoolLink tries a slow Spoolman server several times.
+constexpr std::chrono::seconds link_timeout{20};
 
 // Whether this is the index of a toolhead.
 bool valid_tool(int tool) { return tool >= 0 && tool < tool_count; }
@@ -492,6 +494,37 @@ bool Moonraker::extrude(int tool, bool retract)
                              "Retracting...");
     if (sent) retracted_at_[tool] = now;
     return sent;
+}
+
+// The macro belongs to SpoolLink. It reads the tag at the toolhead by itself.
+bool Moonraker::assign_spool(int tool, int id)
+{
+    refusal_.clear();
+    if (!valid_tool(tool) || id < 0 || !state_.spoolman.can_link() || !(state_.idle() || state_.active())) return refuse();
+    if (state_.active() && !state_.paused() && state_.is_active_tool(tool)) {
+        return refuse("This toolhead is printing. Pause the print first");
+    }
+    if (link_) return refuse("The last change is not finished yet");
+    const auto& slot = state_.filament[tool];
+    if (!id && !slot.spool) return refuse("This toolhead has no spool");
+    const PendingLink link{tool, id, slot.tag, Clock::now() + link_timeout, {}};
+    const auto code = "SET_SPOOL_ID CHANNEL=" + std::to_string(tool) + " SPOOL_ID=" + std::to_string(id);
+    if (!command("printer.gcode.script", json::object("script", code), Lane::setting, id ? "Setting spool..." : "Removing spool...",
+                 Reply([this](json_object*, const std::string& error) {
+        if (error.empty()) return;
+        link_.reset();
+        say(error);
+    }))) return false;
+    link_ = link;
+    return true;
+}
+
+// The new number comes back as an event.
+bool Moonraker::activate_spool(int id)
+{
+    refusal_.clear();
+    if (id <= 0 || !state_.spoolman.available) return refuse();
+    return command("server.spoolman.post_spool_id", json::object("spool_id", id), Lane::setting, "Setting spool...", "Spool set");
 }
 
 // Tells the printer what is loaded. Only sends what has changed.

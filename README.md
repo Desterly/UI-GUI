@@ -24,6 +24,7 @@ Additional features:
 - An emergency stop button on the screen while the printer is working.
 - An option to keep the screen on during a print.
 - Restarting Klipper from the screen after an error.
+- [Spoolman](https://github.com/Donkie/Spoolman): what is left on each spool and, with paxx12's firmware, choosing a spool for each toolhead and linking new RFID tags.
 - Your own translations, without rebuilding.
 
 ### Not included

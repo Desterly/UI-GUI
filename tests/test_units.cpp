@@ -7,6 +7,7 @@
 #include "device/system.hpp"
 #include "device/wifi.hpp"
 #include "fake_root.hpp"
+#include "printer/spools.hpp"
 #include "printer/filament_catalog.hpp"
 #include "ui/translator.hpp"
 #include "preview/print_preview.hpp"
@@ -516,6 +517,44 @@ TEST(the_camera_answers_and_reports)
         send("camera/notification", R"({"method": "notify_camera_status_change", "params": [{"monitoring": true}]})");
         return indicators.snapshot().camera == Signal::on;
     }));
+}
+
+TEST(spools_are_read_as_spoolman_sends_them)
+{
+    const auto read = [](const char* text) { return read_spool(json::parse(text).get()); };
+    const auto spool = read(R"({"id": 44, "registered": "2026-12-20T10:00:00Z", "last_used": "2026-12-19T08:00:00Z", "remaining_weight": 455.4,
+        "initial_weight": 500, "remaining_length": 152000, "location": "Shelf B2", "extra": {"card_uids": "\"04a2b3c4,1B3C\""},
+        "filament": {"name": "Matte Teal", "material": "PLA", "color_hex": "2fb5a8", "diameter": 1.75, "weight": 1000, "vendor": {"name": "Polymaker"}}})");
+    CHECK_EQUAL(spool.id, 44);
+    CHECK_EQUAL(spool.title(), "PLA Matte Teal");
+    CHECK_EQUAL(spool.brand, "Polymaker");
+    CHECK_EQUAL(spool.last_used, "2026-12-19");
+    CHECK_EQUAL(*spool.color, 0x2fb5a8U);
+    CHECK(*spool.full_grams == 500 && *spool.meters == 152);
+    CHECK(spool.has_tag("04A2B3C4") && spool.has_tag("1B3C") && !spool.has_tag("04A2"));
+    // Newer servers keep the tags themselves. Most other fields can be missing.
+    const auto bare = read(R"({"id": 3, "tags": [{"uid": "aabb"}], "filament": {"material": "PETG", "multi_color_hexes": "FF0000,00FF00", "weight": 1000}})");
+    CHECK(bare.has_tag("AABB") && !bare.grams && *bare.full_grams == 1000);
+    CHECK_EQUAL(bare.title(), "PETG");
+    CHECK_EQUAL(*bare.color, 0xff0000U);
+    CHECK_EQUAL(read(R"({"id": 1, "filament": {"name": "Silk PLA", "material": "PLA"}})").title(), "Silk PLA");
+    CHECK_EQUAL(read(R"("nonsense")").id, 0);
+    CHECK_EQUAL(read_spool(nullptr).id, 0);
+}
+
+TEST(matching_spools_have_the_material_and_the_closest_color)
+{
+    std::vector<Spool> spools(4);
+    const uint32_t colors[]{0x000000, 0xf0f0f0, 0xffffff, 0xffffff};
+    for (int index = 0; index < 4; ++index) {
+        spools[index].id = index + 1;
+        spools[index].material = index == 3 ? "PETG" : "PLA";
+        spools[index].color = colors[index];
+    }
+    const auto found = matching_spools(spools, "pla", 0xffffffU);
+    CHECK_EQUAL(found.size(), 3U);
+    CHECK(found[0]->id == 3 && found[1]->id == 2 && found[2]->id == 1);
+    CHECK(matching_spools(spools, "NONE", {}).empty() && matching_spools(spools, "", {}).empty());
 }
 
 TEST(the_catalog_is_consistent)

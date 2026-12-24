@@ -15,6 +15,7 @@
 #include "ui/screens/network.hpp"
 #include "ui/screens/service.hpp"
 #include "ui/screens/settings.hpp"
+#include "ui/screens/spools.hpp"
 #include "ui/screens/timelapse.hpp"
 #include "ui/ui.hpp"
 
@@ -1606,6 +1607,159 @@ TEST(a_network_cable_is_shown)
     f.screenshot("settings-ethernet");
 }
 
+namespace {
+const char* spool_list = R"([
+    {"id": 12, "remaining_weight": 642, "initial_weight": 1000, "remaining_length": 215000, "last_used": "2026-12-23T09:00:00Z", "location": "Shelf B2",
+     "extra": {"card_uids": "\"0102\""}, "filament": {"name": "Matte Teal", "material": "PLA", "color_hex": "2FB5A8", "diameter": 1.75, "vendor": {"name": "Polymaker"}}},
+    {"id": 31, "remaining_weight": 188, "initial_weight": 1000, "last_used": "2026-12-22T09:00:00Z",
+     "filament": {"name": "Orange", "material": "PETG", "color_hex": "F28A30", "vendor": {"name": "Generic"}}},
+    {"id": 44, "remaining_weight": 455, "initial_weight": 500, "registered": "2026-12-23T12:00:00Z",
+     "filament": {"name": "90A White", "material": "TPU", "color_hex": "F5F4EB", "vendor": {"name": "Snapmaker"}}},
+    {"id": 27, "remaining_weight": 260, "initial_weight": 1000, "last_used": "2026-12-19T09:00:00Z",
+     "filament": {"name": "Silk Purple", "material": "PLA", "color_hex": "7A4FC0", "vendor": {"name": "Polymaker"}}}])";
+
+// The interface of a printer with Spoolman. `linking` is whether SpoolLink is there too.
+struct SpoolFixture : Fixture {
+    explicit SpoolFixture(bool linking = true)
+    {
+        mock.answer("server.info", linking ? R"({"klippy_state": "ready", "components": ["spoolman", "spoollink"]})"
+                                           : R"({"klippy_state": "ready", "components": ["spoolman"]})");
+        mock.answer("printer.objects.list", R"({"objects": ["gcode_macro SET_SPOOL_ID"]})");
+        mock.answer("server.spoolman.status", R"({"spoolman_connected": true, "spool_id": 31})");
+        mock.answer("server.spoolman.proxy", spool_list);
+        // The first connection was made without all this.
+        mock.drop_connection();
+        const auto wait = [this](bool ready) {
+            if (!run_until(mock, printer, [&] { return printer.state().ready == ready; }, 5, [this] { ui->refresh(); })) throw std::runtime_error("No change");
+        };
+        wait(false);
+        wait(true);
+        settle();
+        status(R"({"print_task_config": {"filament_type": ["PLA", "PETG", "NONE", "PLA"], "filament_sub_type": ["Matte", "NONE", "NONE", "Silk"],
+                   "filament_vendor": ["Polymaker", "Generic", "NONE", "Polymaker"], "filament_exist": [true, true, true, true],
+                   "filament_color_rgba": ["2FB5A8FF", "F28A30FF", "FFFFFFFF", "7A4FC0FF"], "filament_spool_id": [12, 31, 0, 27]},
+                   "filament_detect": {"info": [{"CARD_UID": [1, 2]}, {}, {"CARD_UID": [4, 162]}, {}]}})");
+    }
+};
+}
+
+TEST(the_filament_page_offers_spoolman_only_where_it_is)
+{
+    {
+        Fixture f;
+        f.ui->open<FilamentScreen>();
+        f.settle();
+        CHECK(f.shows("Loading Mode") && !f.shows("Spoolman"));
+    }
+    SpoolFixture f;
+    f.ui->open<SpoolsScreen>();
+    f.settle();
+    f.back();
+    f.ui->open<FilamentScreen>();
+    f.settle();
+    f.screenshot("spools-filament");
+    CHECK(f.shows("Load") && f.shows("Unload") && f.shows("Spoolman"));
+    CHECK(f.shows("642 g left") && f.shows("Unknown tag") && f.shows("Tap to link"));
+    f.tap("Tap to link");
+    CHECK(f.ui->is_open<SpoolsScreen>());
+}
+
+TEST(a_tag_is_linked_from_the_list)
+{
+    SpoolFixture f;
+    f.ui->open<SpoolmanScreen>();
+    f.ui->open<SpoolsScreen>(2);
+    f.settle();
+    f.screenshot("spools-choose");
+    // Nothing is known about the filament, so nothing can match. The newest spool comes first.
+    CHECK(f.shows("Toolhead 3 | New tag") && !f.shows("Best Matches") && f.shows("Enter by Hand"));
+    CHECK(f.shows("PLA Matte Teal") && f.shows("Toolhead 1") && f.shows("Unused"));
+    CHECK_EQUAL(f.printer.state().spoolman.spools.front().id, 44);
+    f.tap("TPU 90A White");
+    f.screenshot("spools-confirm");
+    CHECK(f.shows("Link this tag?"));
+    f.tap("Link and Use");
+    CHECK_EQUAL(f.mock.scripts().back(), "SET_SPOOL_ID CHANNEL=2 SPOOL_ID=44");
+    CHECK(f.ui->is_open<SpoolmanScreen>());
+    f.screenshot("spools-overview");
+    CHECK(f.shows("188 g left") && f.shows("#27") && f.shows("Tap to link a spool"));
+    f.back();
+}
+
+TEST(a_toolhead_with_a_spool)
+{
+    SpoolFixture f;
+    f.ui->open<SpoolsScreen>(0);
+    f.settle();
+    f.screenshot("spools-matches");
+    // Only PLA, and the closest color first.
+    CHECK(f.shows("Best Matches") && f.shows("PLA Silk Purple") && !f.shows("PETG Orange"));
+    f.tap("All");
+    f.settle();
+    CHECK(f.shows("PETG Orange"));
+    f.back();
+    f.ui->open<SpoolScreen>(12, 0);
+    f.settle();
+    f.screenshot("spools-detail");
+    CHECK(f.shows("PLA Matte Teal") && f.shows("Tag linked") && f.shows("Shelf B2") && f.shows("of 1000 g | about 215 m"));
+    f.tap("Remove Spool");
+    f.screenshot("spools-remove");
+    // News about spools leaves the question open.
+    f.mock.notify("notify_spoolman_status_changed", R"([{"spoolman_connected": true}])");
+    f.settle();
+    CHECK(f.shows("Remove this spool?"));
+    f.tap("Remove");
+    CHECK_EQUAL(f.mock.scripts().back(), "SET_SPOOL_ID CHANNEL=0 SPOOL_ID=0");
+    f.status(R"({"print_task_config": {"filament_spool_id": [0, 31, 0, 27]}})");
+    CHECK(f.shows("No spool") && f.shows("Choose Spool") && f.disabled("Remove Spool"));
+}
+
+TEST(spoolman_without_a_spool_for_each_toolhead)
+{
+    SpoolFixture f(false);
+    f.ui->open<FilamentScreen>();
+    f.settle();
+    CHECK(!f.shows("Unknown tag"));
+    f.tap("Spoolman");
+    f.settle();
+    CHECK(f.ui->is_open<SpoolsScreen>() && f.shows("In use"));
+    f.tap("PLA Matte Teal");
+    f.tap("Use This Spool");
+    CHECK_EQUAL(f.mock.count("server.spoolman.post_spool_id"), 1U);
+    f.mock.notify("notify_active_spool_set", R"([{"spool_id": 12}])");
+    f.settle();
+    CHECK(f.shows("In Use") && f.disabled("In Use"));
+}
+
+TEST(spoolman_that_cannot_be_reached)
+{
+    SpoolFixture f;
+    f.ui->open<SpoolmanScreen>();
+    f.settle();
+    CHECK(f.shows("Toolhead 1"));
+    f.mock.notify("notify_spoolman_status_changed", R"([{"spoolman_connected": false}])");
+    f.settle();
+    f.screenshot("spools-unreachable");
+    CHECK(f.shows("Can't reach Spoolman"));
+    f.tap("Try Again");
+    f.settle();
+    CHECK(f.shows("Toolhead 1"));
+}
+
+TEST(long_lists_of_spools_have_pages)
+{
+    SpoolFixture f;
+    std::string many = "[";
+    for (int id = 1; id <= 45; ++id) {
+        many += (id > 1 ? "," : "") + std::string("{\"id\": ") + std::to_string(id) + ", \"filament\": {\"name\": \"Spool " + std::to_string(id) + "\"}}";
+    }
+    f.mock.answer("server.spoolman.proxy", many + "]");
+    f.ui->open<SpoolsScreen>();
+    f.settle(.2);
+    CHECK(f.shows("1 / 3") && f.shows("Spool 45") && !f.shows("Spool 25"));
+    f.tap(LV_SYMBOL_RIGHT);
+}
+
 TEST(every_screen_can_be_opened_and_left)
 {
     Fixture f;
@@ -1628,6 +1782,9 @@ TEST(every_screen_can_be_opened_and_left)
     visit_screen<ObjectsScreen>(f, "objects");
     visit_screen<FilamentScreen>(f, "filament");
     visit_screen<ProfileScreen>(f, "profile", 2);
+    visit_screen<SpoolmanScreen>(f, "spoolman");
+    visit_screen<SpoolsScreen>(f, "spools", 1);
+    visit_screen<SpoolScreen>(f, "spool", 5, 1);
     visit_screen<FeederScreen>(f, "feeder", false);
     visit_screen<ManualLoadScreen>(f, "manualload");
     visit_screen<MessagesScreen>(f, "messages");

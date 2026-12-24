@@ -6,7 +6,7 @@
 
 #include <array>
 
-// What is loaded in each toolhead. A tap opens its profile.
+// What is loaded in each toolhead. A tap opens its spool or its profile.
 class FilamentCards {
 public:
     // Two rows of two cards, starting at `top`.
@@ -31,12 +31,14 @@ bool needs_profile(const FilamentState& filament);
 // An overview of the loaded filaments.
 class FilamentScreen : public Screen {
 public:
-    using Screen::Screen;
+    explicit FilamentScreen(Ui& ui);
     void build() override;
     void update() override;
 
 private:
     FilamentCards cards_;
+    // The page was built with a button for Spoolman.
+    bool spoolman_ = false;
 };
 
 // The brand, material and color set for one tool.

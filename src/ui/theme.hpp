@@ -20,5 +20,7 @@ constexpr uint32_t mint = 0x8ae6ce;
 constexpr uint32_t mint_pressed = 0x69cdb5;
 constexpr uint32_t amber = 0xffcd80;
 constexpr uint32_t red = 0xd6453d;
+// Text and bars for things that run out. The red of the buttons is too dark to read on a panel.
+constexpr uint32_t coral = 0xff8a80;
 constexpr uint32_t red_pressed = 0xa9322b;
 }

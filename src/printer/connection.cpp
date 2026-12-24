@@ -97,6 +97,7 @@ void Moonraker::klipper_stopped()
     subscribe_id_ = 0;
     commands_.clear();
     sequence_.reset();
+    link_.reset();
 }
 
 // Clears everything that belonged to the connection, and plans the next attempt.
@@ -108,6 +109,7 @@ void Moonraker::disconnect()
     state_.connected = false;
     state_.fault.clear();
     state_.access_requests.clear();
+    state_.spoolman = {};
     auto lost = std::move(reads_);
     reads_.clear();
     for (const auto& read : lost) query_expired(read.second, "Connection to the printer was lost");
@@ -163,9 +165,11 @@ void Moonraker::subscribe()
     add("purifier", {"power_detected", "mode", "inner_fan", "exhaust_fan", "inner_fan_work_time",
                      "critical_chamber_temp"});
     add("print_task_config", {"filament_type", "filament_vendor", "filament_sub_type", "filament_official", "filament_soft", "reprint_info",
+                              "filament_spool_id",
                               "filament_color", "filament_color_rgba", "filament_color_multi", "filament_exist",
                               "auto_replenish_filament", "replenish_ignore_color", "end_led_turn_off",
                               "filament_entangle_detect", "filament_entangle_sen"});
+    add("filament_detect", {"info"});
     add_all("auto_screws_tilt_adjust");
     add_all("extruder_offset_calibration");
     add_all("filament_feed left");
@@ -213,6 +217,7 @@ void Moonraker::poll()
         probe_at_ = now + probe_interval;
     }
     expire(now);
+    check_link(now);
     if (refresh_files_ && query(Query::files)) refresh_files_ = false;
     if (state_.ready && now >= check_storage_at_) {
         query(Query::storage);
@@ -313,6 +318,12 @@ void Moonraker::receive(const std::string& frame)
     if (id == info_id_) {
         info_id_ = 0;
         const auto klippy = json::text(json::get(result, "klippy_state"));
+        auto* components = json::get(result, "components");
+        for (std::size_t index = 0; index < json::size(components); ++index) {
+            const auto name = json::text(json::at(components, index));
+            if (name == "spoolman") state_.spoolman.available = true;
+            if (name == "spoollink") state_.spoolman.link_component = true;
+        }
         if (klippy == "ready") {
             subscribe();
         } else if (klippy == "error" || klippy == "shutdown") {
@@ -329,6 +340,8 @@ void Moonraker::receive(const std::string& frame)
         state_.fault.clear();
         update_status(status);
         if (state_.gcodes_root.empty()) query(Query::roots);
+        if (state_.spoolman.available) query(Query::spoolman);
+        if (state_.spoolman.link_component) query(Query::macros);
         check_storage_at_ = Clock::now() + storage_delay;
         refresh_files_ = refresh_files_ || state_.files_generation != 0;
     } else if (const auto read = reads_.find(id); read != reads_.end()) {

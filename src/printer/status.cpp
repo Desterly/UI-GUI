@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstdio>
 
 namespace {
 using json::get;
@@ -84,6 +85,21 @@ std::optional<uint32_t> rgb(json_object* value)
     return hex.size() == 8 ? decoded >> 8 : decoded;
 }
 
+// A tag's number is a list of bytes. Without a tag it is 0, or a list of zeros.
+std::string tag_number(json_object* bytes)
+{
+    std::string result;
+    bool present = false;
+    for (std::size_t index = 0; index < std::min<std::size_t>(json::size(bytes), 16); ++index) {
+        const int byte = json::integer(json::at(bytes, index)).value_or(0) & 255;
+        char digits[3];
+        std::snprintf(digits, sizeof digits, "%02X", byte);
+        result += digits;
+        present = present || byte;
+    }
+    return present ? result : "";
+}
+
 // One toolhead's entry in the lists that describe the loaded filaments.
 void update_filament(FilamentState& slot, json_object* config, std::size_t index)
 {
@@ -94,6 +110,7 @@ void update_filament(FilamentState& slot, json_object* config, std::size_t index
         slot.official = json::flag(json::at(official, index)).value_or(false);
     }
     if (auto* soft = get(config, "filament_soft")) slot.soft = json::flag(json::at(soft, index)).value_or(false);
+    if (auto* spools = get(config, "filament_spool_id")) slot.spool = json::integer(json::at(spools, index)).value_or(0);
     if (auto* loaded = get(config, "filament_exist")) slot.loaded = json::flag(json::at(loaded, index));
     auto* colors = get(config, "filament_color");
     auto* fallback = get(config, "filament_color_rgba");
@@ -194,6 +211,8 @@ void Moonraker::update_motion(json_object* status)
 void Moonraker::update_tools(json_object* status)
 {
     auto* task = get(status, "print_task_config");
+    auto* tags = get(get(status, "filament_detect"), "info");
+    bool new_spool = false;
     for (int index = 0; index < tool_count; ++index) {
         const auto number = std::to_string(index);
         auto& tool = state_.tools[index];
@@ -224,8 +243,12 @@ void Moonraker::update_tools(json_object* status)
             update(feeder.error, get(channel, "channel_error"));
             update(feeder.step, get(channel, "channel_state"));
         }
+        const int spool = state_.filament[index].spool;
         update_filament(state_.filament[index], task, index);
+        if (tags) state_.filament[index].tag = tag_number(get(json::at(tags, index), "CARD_UID"));
+        new_spool = new_spool || state_.filament[index].spool != spool;
     }
+    if (new_spool) refresh_spools();
 }
 
 // The bed, the fans, the chamber, the top cover and the light.

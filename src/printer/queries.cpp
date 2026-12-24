@@ -95,6 +95,17 @@ bool Moonraker::query(Query kind, const std::string& path)
     case Query::roots: method = "server.files.roots"; break;
     case Query::machine: method = "machine.system_info"; break;
     case Query::fault: method = "printer.info"; break;
+    case Query::spoolman: method = "server.spoolman.status"; break;
+    case Query::spools:
+        method = "server.spoolman.proxy";
+        params = json::object("request_method", "GET", "path", "/v1/spool", "query", "limit=1000");
+        state_.spoolman.pending = true;
+        break;
+    case Query::spool:
+        method = "server.spoolman.proxy";
+        params = json::object("request_method", "GET", "path", "/v1/spool/" + path);
+        break;
+    case Query::macros: method = "printer.objects.list"; break;
     case Query::timelapses:
         method = "camera.get_timelapse_instance";
         params = json::object("req_id", static_cast<int>(next_id_));
@@ -118,7 +129,11 @@ void Moonraker::query_expired(const PendingRead& read, const std::string& reason
     } else if (read.kind == Query::timelapses) {
         state_.timelapses_error = reason;
         ++state_.timelapses_generation;
-    } else if (read.kind != Query::fault && read.kind != Query::storage && read.kind != Query::roots) {
+    } else if (read.kind == Query::spools) {
+        read_spools(nullptr, reason);
+    } else if (read.kind == Query::spoolman) {
+        state_.spoolman.connected = false;
+    } else if (read.kind != Query::spool && read.kind != Query::macros && read.kind != Query::fault && read.kind != Query::storage && read.kind != Query::roots) {
         say(reason);
     }
 }
@@ -197,6 +212,29 @@ void Moonraker::query_reply(const PendingRead& read, json_object* result, std::s
         if (!error.empty()) return;
         read_timelapses(get(result, "instances"));
         return;
+    case Query::spoolman:
+        state_.spoolman.connected = json::flag(get(result, "spoolman_connected")).value_or(false);
+        state_.spoolman.active = json::integer(get(result, "spool_id")).value_or(0);
+        refresh_spools();
+        return;
+    case Query::spools:
+        read_spools(result, error);
+        return;
+    case Query::spool:
+        // An unknown number is an error, and leaves the details empty.
+        if (auto spool = read_spool(result); spool.id && std::to_string(spool.id) == read.path) {
+            if (link_ && link_->id == spool.id && spool.has_tag(link_->tag)) link_->tag_linked = true;
+            state_.spoolman.details[spool.id] = std::move(spool);
+            ++state_.spoolman.generation;
+        }
+        return;
+    case Query::macros: {
+        auto* objects = get(result, "objects");
+        for (std::size_t index = 0; index < json::size(objects); ++index) {
+            if (json::text(json::at(objects, index)) == "gcode_macro SET_SPOOL_ID") state_.spoolman.link_command = true;
+        }
+        return;
+    }
     case Query::messages:
         update_messages(get(result, "exceptions"));
         break;
@@ -282,6 +320,54 @@ void Moonraker::read_timelapses(json_object* list)
     }
 }
 
+// Replaces the list of spools. Those that were just used or added come first.
+void Moonraker::read_spools(json_object* list, const std::string& error)
+{
+    auto& spoolman = state_.spoolman;
+    spoolman.pending = false;
+    ++spoolman.generation;
+    spoolman.error = error;
+    if (!json_object_is_type(list, json_type_array)) {
+        if (error.empty()) spoolman.error = "Spool list unavailable";
+        return;
+    }
+    spoolman.spools.clear();
+    for (std::size_t index = 0; index < json::size(list); ++index) {
+        if (auto spool = read_spool(json::at(list, index)); spool.id) spoolman.spools.push_back(std::move(spool));
+    }
+    std::sort(spoolman.spools.begin(), spoolman.spools.end(), [](const Spool& left, const Spool& right) {
+        return left.touched != right.touched ? left.touched > right.touched : left.id > right.id;
+    });
+}
+
+// Asks for the details of the spools in use, because their weight changes with every print.
+void Moonraker::refresh_spools()
+{
+    if (state_.spoolman.connected != true) return;
+    for (const auto& slot : state_.filament) {
+        if (slot.spool > 0) query(Query::spool, std::to_string(slot.spool));
+    }
+    if (state_.spoolman.active > 0) query(Query::spool, std::to_string(state_.spoolman.active));
+}
+
+// The command of assign_spool() returns before anything has happened. So this waits until the toolhead shows the
+// spool, and until Spoolman shows the tag.
+void Moonraker::check_link(Clock::time_point now)
+{
+    if (!link_) return;
+    const bool assigned = state_.filament[link_->tool].spool == link_->id;
+    if (assigned && (!link_->id || link_->tag.empty() || link_->tag_linked)) {
+        say(!link_->id ? "Spool removed" : link_->tag.empty() ? "Spool set" : "Spool set and tag linked");
+        link_.reset();
+    } else if (now >= link_->deadline) {
+        say(assigned ? "The spool is set, but its tag could not be linked" : "Spoolman did not confirm the change");
+        link_.reset();
+    } else if (assigned && now >= link_->ask_at) {
+        link_->ask_at = now + 1s;
+        query(Query::spool, std::to_string(link_->id));
+    }
+}
+
 // Reports to the printer's message list when the storage is full, and clears that again when there is space. Other
 // programs learn about it from there.
 void Moonraker::read_storage(json_object* result)
@@ -343,6 +429,12 @@ void Moonraker::notification(const std::string& method, json_object* payload)
             // In a flood of errors the first ones tell the cause. The others stay in the list above.
             if (!waiting && state_.alerts.size() < 10) state_.alerts.push_back(message);
         }
+    } else if (method == "notify_spoolman_status_changed") {
+        state_.spoolman.connected = json::flag(get(json::at(payload, 0), "spoolman_connected")).value_or(false);
+        refresh_spools();
+    } else if (method == "notify_active_spool_set") {
+        state_.spoolman.active = json::integer(get(json::at(payload, 0), "spool_id")).value_or(0);
+        refresh_spools();
     } else if (method == "notify_client_access") {
         access_requested(json_object_is_type(payload, json_type_array) ? json::at(payload, 0) : payload);
     }

@@ -31,7 +31,8 @@ struct JobOptions {
 
 // Kinds of settings, questions and actions, for the functions below.
 enum class Control { bed, speed, fan, light };
-enum class Query { files, metadata, scan, messages, account, capacity, usage, machine, roots, thumbnails, access_code, fault, storage, timelapses };
+enum class Query { files, metadata, scan, messages, account, capacity, usage, machine, roots, thumbnails, access_code, fault, storage, timelapses,
+                   spoolman, spools, spool, macros };
 enum class PrintAction { pause, resume, cancel, recover, discard, acknowledge };
 enum class Preference { refill, ignore_color, led_off, entangle };
 enum class Detector { noodle, foreign_object, nozzle_clump, entangle };
@@ -62,7 +63,8 @@ public:
     // Why the last action was refused. Can be empty.
     const std::string& refusal() const { return refusal_; }
 
-    // Asks a question. The answer shows up in state(). `path` is only for questions about a file.
+    // Asks a question. The answer shows up in state(). `path` is only for questions about a file,
+    // and the number for questions about a spool.
     bool query(Query kind, const std::string& path = {});
     // Starts Klipper and the controller boards again. Works while Klipper is stopped.
     bool restart_klipper();
@@ -145,6 +147,11 @@ public:
     };
     // Tells the printer what is loaded.
     bool filament_profile(int tool, const Profile& profile);
+    // Gives a spool of Spoolman to a toolhead, and links the tag there to it. 0 takes the spool away and unlinks the
+    // tag. The result is a message, once the printer and Spoolman have both confirmed it.
+    bool assign_spool(int tool, int id);
+    // Counts the use of filament for this spool. For printers without a spool for each toolhead.
+    bool activate_spool(int id);
     // Loads or unloads these tools, one after another.
     bool feeder(std::vector<int> tools, bool unload);
     // Stops loading or unloading after the current step.
@@ -209,6 +216,15 @@ private:
         // Waits for continue_feeder() if this tool holds flexible filament.
         bool by_hand = false;
     };
+    // A spool that was given to a toolhead, until that is confirmed.
+    struct PendingLink {
+        int tool;
+        int id;
+        std::string tag;
+        Clock::time_point deadline;
+        Clock::time_point ask_at;
+        bool tag_linked = false;
+    };
     // G-code steps that run one after another. A failed or cancelled sequence skips to its cleanup.
     struct Sequence {
         enum class Kind { bed, vibration, motor, offset, load, unload } kind;
@@ -263,6 +279,9 @@ private:
     void read_storage(json_object* result);
     void raise(int code, const std::string& text, int level);
     void read_timelapses(json_object* list);
+    void read_spools(json_object* list, const std::string& error);
+    void refresh_spools();
+    void check_link(Clock::time_point now);
     void notification(const std::string& method, json_object* payload);
     void update_messages(json_object* list);
     void access_requested(json_object* request);
@@ -287,6 +306,7 @@ private:
     std::map<unsigned, PendingCommand> commands_;
     std::map<unsigned, PendingRead> reads_;
     std::optional<Sequence> sequence_;
+    std::optional<PendingLink> link_;
     // The list of files is out of date.
     bool refresh_files_ = false;
     Clock::time_point check_storage_at_ = Clock::time_point::max();

@@ -4,6 +4,7 @@
 
 #include "printer/filament_catalog.hpp"
 #include "ui/screens/format.hpp"
+#include "ui/screens/spools.hpp"
 #include "ui/ui.hpp"
 
 #include <algorithm>
@@ -59,7 +60,13 @@ void FilamentCards::build(Ui& ui, lv_obj_t* parent, int top)
     for (int tool = 0; tool < tool_count; ++tool) {
         auto& view = cards_[tool];
         auto* card = make.panel(parent, 14 + tool % 2 * 230, top + tool / 2 * 88, 222, 81);
-        Widgets::on_click(card, [&ui, tool] { ui.open<ProfileScreen>(tool); });
+        Widgets::on_click(card, [&ui, tool] {
+            const auto& state = ui.state();
+            // SpoolLink sets the profile of a spool, so that is not for editing here.
+            if (state.spoolman.can_link() && state.filament[tool].spool > 0) ui.open<SpoolScreen>(state.filament[tool].spool, tool);
+            else if (needs_spool(state, tool)) ui.open<SpoolsScreen>(tool);
+            else ui.open<ProfileScreen>(tool);
+        });
         view.swatch = make.panel(card, 10, 11, 30, 59);
         lv_obj_remove_flag(view.swatch, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_style_radius(view.swatch, 8, 0);
@@ -79,11 +86,27 @@ void FilamentCards::update(const Widgets& make, const PrinterState& state)
         const auto& view = cards_[tool];
         const bool known = !slot.material.empty() && slot.material != "NONE";
         make.set(view.material, slot.loaded == false ? "No Filament" : known ? filament_name(slot) : slot.loaded ? "Unknown" : "--");
-        make.set(view.vendor, needs_profile(slot) ? "Tap to edit" : slot.loaded == false || !known || slot.vendor == "NONE" ? "" : slot.vendor);
-        Widgets::set_text_color(view.vendor, needs_profile(slot) ? theme::amber : theme::subtle);
+        const auto* spool = slot.loaded != false && slot.spool > 0 ? state.spoolman.find(slot.spool) : nullptr;
+        if (needs_spool(state, tool)) {
+            make.set(view.material, "Unknown tag");
+            make.set(view.vendor, "Tap to link");
+            Widgets::set_text_color(view.vendor, theme::amber);
+        } else if (spool && spool->grams) {
+            make.set(view.vendor, weight_left(*spool));
+            Widgets::set_text_color(view.vendor, weight_color(*spool));
+        } else {
+            make.set(view.vendor, needs_profile(slot) ? "Tap to edit" : slot.loaded == false || !known || slot.vendor == "NONE" ? "" : slot.vendor);
+            Widgets::set_text_color(view.vendor, needs_profile(slot) ? theme::amber : theme::subtle);
+        }
         make.set(view.temperature, reading(state.tools[tool].temperature, "°C"));
         Widgets::set_background(view.swatch, slot.loaded != false && known && slot.color ? *slot.color : theme::border);
     }
+}
+
+// The weights may have changed since the last visit.
+FilamentScreen::FilamentScreen(Ui& ui) : Screen(ui)
+{
+    if (state_.spoolman.available) printer_.query(Query::spoolman);
 }
 
 // The cards, and the way to loading and unloading.
@@ -91,13 +114,30 @@ void FilamentScreen::build()
 {
     header("Filament");
     cards_.build(ui_, root_, 57);
-    make_.button(root_, "Loading Mode", 14, 237, 220, 45, [this] { ui_.open<FeederScreen>(false); }, true);
-    make_.button(root_, "Unloading Mode", 244, 237, 222, 45, [this] { ui_.open<FeederScreen>(true); });
+    spoolman_ = state_.spoolman.available;
+    if (spoolman_) {
+        make_.button(root_, "Load", 14, 237, 145, 45, [this] { ui_.open<FeederScreen>(false); }, true);
+        make_.button(root_, "Unload", 167, 237, 145, 45, [this] { ui_.open<FeederScreen>(true); });
+        make_.button(root_, "Spoolman", 320, 237, 146, 45, [this] {
+            if (state_.spoolman.can_link()) ui_.open<SpoolmanScreen>();
+            else ui_.open<SpoolsScreen>();
+        });
+    } else {
+        make_.button(root_, "Loading Mode", 14, 237, 220, 45, [this] { ui_.open<FeederScreen>(false); }, true);
+        make_.button(root_, "Unloading Mode", 244, 237, 222, 45, [this] { ui_.open<FeederScreen>(true); });
+    }
     notice(292);
 }
 
-// Only the cards change.
-void FilamentScreen::update() { cards_.update(make_, state_); }
+// The button follows Moonraker, which can be set up while the page is open.
+void FilamentScreen::update()
+{
+    if (spoolman_ != state_.spoolman.available) {
+        ui_.rebuild();
+        return;
+    }
+    cards_.update(make_, state_);
+}
 
 // Starts with the current profile, or with plain PLA if there is none.
 ProfileScreen::ProfileScreen(Ui& ui, int tool) : Screen(ui), tool_(tool)

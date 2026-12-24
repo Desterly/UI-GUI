@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "printer/spools.hpp"
+
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -46,6 +48,10 @@ struct FilamentState {
     // Spools with several colors show up to four of them as stripes. `band_count` says how many are set.
     std::array<uint32_t, 4> bands{};
     std::size_t band_count = 0;
+    // Its number in Spoolman, or 0.
+    int spool = 0;
+    // The number of the RFID tag at this toolhead, in capital hexadecimal digits. Empty without one.
+    std::string tag;
 };
 
 // One toolhead: its nozzle, heater and place.
@@ -304,6 +310,7 @@ struct PrinterState : KlipperStatus {
     // Counts the answers, so that an empty list can be told from one that is not here yet.
     unsigned timelapses_generation = 0;
     std::string timelapses_error;
+    SpoolmanState spoolman;
 
     bool paused() const { return job == "paused"; }
     // A print is running or paused.
@@ -317,6 +324,8 @@ struct PrinterState : KlipperStatus {
     bool can_handle_filament() const { return idle() || (ready && paused()); }
     // The position of every axis is known.
     bool homed_all() const;
+    // This toolhead has a tag that belongs to no spool yet.
+    bool has_new_tag(int tool) const;
     // This toolhead is on the carriage.
     bool is_active_tool(int tool) const;
     // A tool is being picked up or parked: which one, or -1.

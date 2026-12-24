@@ -71,6 +71,7 @@ add_library(u1-gui-core STATIC
     src/printer/job_file.cpp
     src/printer/offset_guide.cpp
     src/printer/queries.cpp
+    src/printer/spools.cpp
     src/printer/state.cpp
     src/printer/status.cpp
     src/ui/alerts.cpp
@@ -95,6 +96,7 @@ add_library(u1-gui-core STATIC
     src/ui/screens/network.cpp
     src/ui/screens/service.cpp
     src/ui/screens/settings.cpp
+    src/ui/screens/spools.cpp
     src/ui/screens/timelapse.cpp
     src/util/file.cpp
     src/util/process.cpp)
