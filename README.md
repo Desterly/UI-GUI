@@ -5,7 +5,7 @@ An alternative touchscreen interface for the Snapmaker U1, built on [LVGL](https
 ![Home, Files, Filament setup, Print, Control and Filament](docs/images/screens.png)
 
 > [!WARNING]
-> **This is early work and has not been run on a real printer yet.** It is tested against a simulated printer only. It moves motors and switches heaters, so stay close to the power switch when you try it, and use it at your own risk.
+> **This is early work.** It moves motors and switches heaters, so stay close to the power switch when you try it, and use it at your own risk.
 
 This is an independent project. It is not affiliated with, endorsed by or supported by Snapmaker.
 
@@ -89,22 +89,29 @@ ctest --test-dir build-tests --output-on-failure
 
 ## Trying it on the printer
 
-There is no installer yet. The steps below run the program until the next restart and change no firmware files. They are written for paxx12's firmware and, like the rest, have not been tried on a printer. Use a wired connection if you can, because the program takes over Wi-Fi when it starts.
+There is no installer yet. These steps put the program in the place of the stock interface until the next restart, without changing any firmware files. They are written for paxx12's firmware. Use a wired connection if you can, because the program takes over Wi-Fi when it starts.
 
-1. Make sure that nothing is printing, then copy the program to the printer:
+The printer's `lmd` service starts the screen, and starts it again when it closes. Leave `lmd` running: it also runs the camera and the flow calculator, and flow calibration fails without it.
+
+1. Make sure that nothing is printing, then copy the program to the printer. If an earlier copy is running, go back to the stock interface first (step 3).
 
    ```sh
    ssh root@PRINTER_IP 'cat > /tmp/u1-gui && chmod +x /tmp/u1-gui' < dist-arm64/u1-gui
    ```
 
-2. Log in with `ssh root@PRINTER_IP`, stop the stock interface and start this one. Stopping `lmd` can also stop the camera.
+2. Log in with `ssh root@PRINTER_IP`. Put this program in front of the stock one, then close the stock one so that `lmd` starts this one:
 
    ```sh
-   /etc/init.d/S90lmd stop
-   /tmp/u1-gui
+   mount -o ro --bind /tmp/u1-gui /usr/bin/gui
+   killall gui
    ```
 
-3. To go back, press Ctrl+C and run `/etc/init.d/S90lmd start`, or restart the printer.
+3. To go back, restart the printer, or run:
+
+   ```sh
+   umount -l /usr/bin/gui
+   killall gui
+   ```
 
 ### Options
 
