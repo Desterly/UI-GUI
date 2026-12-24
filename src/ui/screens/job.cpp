@@ -3,11 +3,10 @@
 #include "ui/screens/job.hpp"
 
 #include "printer/job_file.hpp"
-#include "ui/screens/controls.hpp"
 #include "ui/screens/filament.hpp"
 #include "ui/screens/files.hpp"
 #include "ui/screens/format.hpp"
-#include "ui/screens/home.hpp"
+#include "ui/screens/glyphs.hpp"
 #include "ui/ui.hpp"
 
 #include <algorithm>
@@ -211,26 +210,31 @@ void JobOptionsScreen::send()
     else report(false);
 }
 
-// The job at the top, its controls in the middle, and shortcuts at the bottom.
+// The job at the top, the temperatures below it, and the controls of the job at the bottom.
 void PrintScreen::build()
 {
     header("Print");
-    auto* card = make_.panel(root_, 14, 57, 452, 129);
-    headline_ = make_.text(card, "", 12, 8, 300, &lv_font_montserrat_24, theme::ink);
-    filename_ = make_.text(card, "", 12, 38, 300, &lv_font_montserrat_14, theme::subtle);
-    details_ = make_.text(card, "", 12, 59, 300, &lv_font_montserrat_14, theme::subtle);
-    remaining_ = make_.text(card, "", 12, 80, 300, &lv_font_montserrat_14, theme::mint);
-    progress_ = make_.meter(card, 12, 107, 296, 10);
-    thumbnail_.build(make_, card, 321, 9, 119, 110);
+    auto* card = make_.panel(root_, 14, 54, 452, 137);
+    headline_ = make_.text(card, "", 12, 7, 296, &lv_font_montserrat_24, theme::ink);
+    filename_ = make_.text(card, "", 12, 39, 296, &lv_font_montserrat_16, theme::subtle);
+    details_ = make_.text(card, "", 12, 62, 296, &lv_font_montserrat_16, theme::ink);
+    remaining_ = make_.text(card, "", 12, 85, 150, &lv_font_montserrat_16, theme::mint);
+    elapsed_ = make_.text(card, "", 162, 86, 146, &lv_font_montserrat_14, theme::subtle);
+    lv_obj_set_style_text_align(elapsed_, LV_TEXT_ALIGN_RIGHT, 0);
+    progress_ = make_.meter(card, 12, 114, 296, 11);
+    thumbnail_.build(make_, card, 320, 6, 124, 124);
     thumbnail_.show(make_, preview_.plate(1));
-    notice(195);
-    primary_ = make_.button(root_, "Pause", 14, 220, 142, 39, [this] { primary_action(); }, true);
-    stop_ = make_.button(root_, "Stop", 166, 220, 142, 39, [this] { stop_action(); });
-    skip_ = make_.button(root_, "Skip Objects", 318, 220, 148, 39, [this] { ui_.open<ObjectsScreen>(); });
-    make_.button(root_, "Control", 14, 266, 107, 39, [this] { ui_.open<ControlsScreen>(); });
-    make_.button(root_, "Filament", 129, 266, 107, 39, [this] { ui_.open<FilamentScreen>(); });
-    light_ = make_.button(root_, "Light", 244, 266, 107, 39, [this] { toggle_light(); });
-    make_.button(root_, "Status", 359, 266, 107, 39, [this] { show_printer_status(ui_); });
+    auto* temperatures = make_.panel(root_, 14, 197, 452, 36);
+    create_glyph(temperatures, Glyph::bed, 9, 5);
+    bed_ = make_.text(temperatures, "", 38, 8, 98, &lv_font_montserrat_16, theme::ink);
+    create_glyph(temperatures, Glyph::chamber, 143, 5);
+    chamber_ = make_.text(temperatures, "", 172, 8, 56, &lv_font_montserrat_16, theme::ink);
+    tool_ = make_.text(temperatures, "", 238, 9, 94, &lv_font_montserrat_14, theme::mint);
+    nozzle_ = make_.text(temperatures, "", 334, 8, 112, &lv_font_montserrat_16, theme::ink);
+    notice(236);
+    primary_ = make_.button(root_, "Pause", 14, 256, 145, 52, [this] { primary_action(); }, true);
+    stop_ = make_.button(root_, "Stop", 167, 256, 145, 52, [this] { stop_action(); });
+    skip_ = make_.button(root_, "Skip Objects", 320, 256, 146, 52, [this] { ui_.open<ObjectsScreen>(); });
 }
 
 // A running job comes before anything else.
@@ -257,11 +261,10 @@ std::string PrintScreen::headline() const
     return "Print status";
 }
 
-// Percent, time and layer, as far as they are known.
+// Percent and layer, as far as they are known.
 std::string PrintScreen::progress_text() const
 {
     auto text = reading(state_.progress, "%");
-    if (state_.elapsed) text += " | " + duration(*state_.elapsed) + " elapsed";
     if (state_.layer && state_.total_layers) {
         text += " | Layer " + std::to_string(*state_.layer) + "/" + std::to_string(*state_.total_layers);
     }
@@ -282,15 +285,33 @@ void PrintScreen::update()
     make_.set(details_, progress_text());
     const auto left = remaining_seconds(state_);
     make_.set(remaining_, left ? duration(*left) + " left" : "");
+    make_.set(elapsed_, state_.elapsed ? duration(*state_.elapsed) + " elapsed" : "");
     Widgets::set_meter(progress_, state_.progress.value_or(0));
+    update_temperatures();
     make_.set_caption(primary_, current == Mode::recovery ? "Recover" : current == Mode::complete ? "Reprint" :
                                 state_.paused() ? "Resume" : "Pause");
     make_.set_caption(stop_, current == Mode::recovery ? "Discard" : current == Mode::complete ? "Completed" : "Stop");
-    make_.set_caption(light_, state_.light == true ? "Light off" : "Light on");
     Widgets::enable(primary_, current == Mode::recovery || current == Mode::complete || state_.paused() ||
                               state_.job == "printing");
     Widgets::enable(stop_, current != Mode::none);
     Widgets::enable(skip_, current == Mode::active && !state_.objects.empty());
+}
+
+// The bed, the chamber, and the toolhead in use. The target is only shown while there is one.
+void PrintScreen::update_temperatures()
+{
+    const auto heater = [](std::optional<int> value, std::optional<int> target) {
+        return target.value_or(0) > 0 ? reading(value, "") + " / " + reading(target, "°C") : reading(value, "°C");
+    };
+    make_.set(bed_, heater(state_.bed, state_.bed_target));
+    make_.set(chamber_, reading(state_.chamber, "°C"));
+    int active = -1;
+    for (int tool = 0; tool < tool_count; ++tool) {
+        if (state_.is_active_tool(tool)) active = tool;
+    }
+    if (const int moving = state_.moving_tool(); moving >= 0) active = moving;
+    make_.set(tool_, active < 0 ? "No toolhead" : tool_title(active));
+    make_.set(nozzle_, active < 0 ? "" : heater(state_.tools[active].temperature, state_.tools[active].target));
 }
 
 // Pause, resume, reprint or recover.

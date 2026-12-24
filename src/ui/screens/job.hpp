@@ -77,6 +77,7 @@ private:
     Mode mode() const;
     std::string headline() const;
     std::string progress_text() const;
+    void update_temperatures();
     void primary_action();
     void stop_action();
     void reprint();
@@ -87,11 +88,15 @@ private:
     lv_obj_t* filename_ = nullptr;
     lv_obj_t* details_ = nullptr;
     lv_obj_t* remaining_ = nullptr;
+    lv_obj_t* elapsed_ = nullptr;
     lv_obj_t* progress_ = nullptr;
+    lv_obj_t* bed_ = nullptr;
+    lv_obj_t* chamber_ = nullptr;
+    lv_obj_t* tool_ = nullptr;
+    lv_obj_t* nozzle_ = nullptr;
     lv_obj_t* primary_ = nullptr;
     lv_obj_t* stop_ = nullptr;
     lv_obj_t* skip_ = nullptr;
-    lv_obj_t* light_ = nullptr;
 };
 
 // Skips objects of the running job, picked from a view of the bed or from a list.

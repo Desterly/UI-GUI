@@ -387,6 +387,30 @@ TEST(a_new_job_opens_the_print_screen)
     CHECK(!f.ui->is_open<PrintScreen>());
 }
 
+TEST(the_print_page_shows_the_temperatures_and_the_toolhead)
+{
+    Fixture f;
+    f.status(R"({"print_stats": {"state": "printing", "filename": "a.gcode"}, "machine_state_manager": {"main_state": 1},
+                 "virtual_sdcard": {"progress": 0.42},
+                 "heater_bed": {"temperature": 58.7, "target": 60}, "temperature_sensor cavity": {"temperature": 31},
+                 "toolhead": {"extruder": "extruder2"}, "extruder2": {"temperature": 219, "target": 220},
+                 "extruder": {"temperature": 150, "target": 0}})");
+    CHECK(f.ui->is_open<PrintScreen>());
+    f.screenshot("print-temperatures");
+    CHECK(f.shows("59 / 60°C") && f.shows("31°C"));
+    CHECK(f.shows("Toolhead 3") && f.shows("219 / 220°C"));
+    // Without a target there is only the temperature.
+    f.status(R"({"toolhead": {"extruder": "extruder"}})");
+    CHECK(f.shows("Toolhead 1") && f.shows("150°C"));
+    // The longest values still have to fit.
+    f.status(R"({"heater_bed": {"temperature": 100, "target": 100}, "extruder": {"temperature": 285, "target": 285},
+                 "virtual_sdcard": {"progress": 0.5},
+                 "print_stats": {"filename": "Christmas_Door_frame_-_Door_Corner_Decoration_0.2mm.gcode", "print_duration": 44700,
+                                 "info": {"current_layer": 1234, "total_layer": 2468}}})");
+    CHECK(f.shows("50% | Layer 1234/2468") && f.shows("12 h 25 min elapsed"));
+    f.screenshot("print-temperatures-high");
+}
+
 TEST(a_recording_shows_as_camera_in_use)
 {
     Fixture f;
