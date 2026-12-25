@@ -123,7 +123,7 @@ The printer's `lmd` service starts the screen, and starts it again when it close
 | `--touch PATH` | Touch input | Detected |
 | `--socket PATH` | Moonraker socket | `/home/lava/printer_data/comms/moonraker.sock` |
 | `--preferences PATH` | Where the screen settings are saved | `/home/lava/printer_data/config/u1-gui-timeout` |
-| `--no-power-down` | Turn the screen black instead of switching it off, for a screen that does not wake up when touched | |
+| `--no-power-down` | Only draw a sleeping screen black, and leave its backlight on | |
 | `--preview DIRECTORY` | Save pictures of the main screens and exit | |
 | `--licenses` | Show the licenses of the built-in libraries, icons and fonts | |
 | `--version`, `--help` | Show the version or the options | |

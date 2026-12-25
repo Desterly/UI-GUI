@@ -2,6 +2,7 @@
 // and settings.
 
 #include "check.hpp"
+#include "app/display.hpp"
 #include "device/device_indicators.hpp"
 #include "device/storage.hpp"
 #include "device/system.hpp"
@@ -564,6 +565,34 @@ TEST(the_catalog_is_consistent)
     CHECK(!fits_fine_nozzle("PLA-CF", ""));
     CHECK(!fits_fine_nozzle("PLA", "Wood"));
     CHECK(fits_fine_nozzle("PLA", "Matte"));
+}
+
+// The panel stays on, because the touch controller can go to sleep with it.
+TEST(the_backlight_goes_off_and_comes_back)
+{
+    FakeRoot root("backlight");
+    const auto lights = (root.path / "backlight").string();
+    const auto value = [&root] {
+        std::ifstream file(root.path / "backlight/panel/bl_power");
+        std::string text;
+        file >> text;
+        return text;
+    };
+    // An earlier program can have left it off.
+    root.write("backlight/panel/bl_power", "4");
+    {
+        app::DisplayPower power(lights);
+        CHECK_EQUAL(value(), "0");
+        CHECK(power.set(false));
+        CHECK_EQUAL(value(), "4");
+        CHECK(power.set(true));
+        CHECK_EQUAL(value(), "0");
+        power.set(false);
+    }
+    CHECK_EQUAL(value(), "0");
+    // Without a backlight the caller has to draw a black screen instead.
+    app::DisplayPower none((root.path / "missing").string());
+    CHECK(none.set(true) && !none.set(false));
 }
 
 // Runs the tests that match the argument, or all of them.

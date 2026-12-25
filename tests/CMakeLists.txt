@@ -15,3 +15,6 @@ foreach(suite printer ui units)
 endforeach()
 target_compile_definitions(test-units PRIVATE FAKE_SUPPLICANT="$<TARGET_FILE:fake-supplicant>")
 add_dependencies(test-units fake-supplicant)
+
+# This is part of the program, not of the library.
+target_sources(test-units PRIVATE ../src/app/display.cpp)

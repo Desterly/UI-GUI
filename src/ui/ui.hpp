@@ -31,7 +31,7 @@ public:
     struct Options {
         std::string preferences;
         std::string resources = "/home/lava/resource";
-        // Switches the panel off and on. Returns whether that worked.
+        // Switches the backlight off and on. Returns whether that worked.
         std::function<bool(bool on)> display_power;
         Wifi* wifi = nullptr;
         Storage* storage = nullptr;

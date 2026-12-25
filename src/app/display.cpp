@@ -5,10 +5,10 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <vector>
 #include <fcntl.h>
-#include <linux/fb.h>
 #include <linux/input.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
@@ -47,26 +47,36 @@ lv_display_t* open_framebuffer(const std::string& path)
     return nullptr;
 }
 
-// Keeps the framebuffer open for as long as its power may have to change.
-DisplayPower::DisplayPower(const std::string& framebuffer) : fd_(open(framebuffer.c_str(), O_RDWR | O_CLOEXEC)) {}
-
-// Never leaves the panel dark behind.
-DisplayPower::~DisplayPower()
+// Uses the first backlight there is. Switches it on, in case an earlier program was closed while it was off.
+DisplayPower::DisplayPower(const std::string& backlights)
 {
-    set(true);
-    if (fd_ >= 0) close(fd_);
+    std::error_code error;
+    for (std::filesystem::directory_iterator it(backlights, error), end; !error && it != end; it.increment(error)) {
+        const auto path = it->path() / "bl_power";
+        if (std::filesystem::exists(path, error)) switch_ = path.string();
+        if (!switch_.empty()) break;
+    }
+    if (!write(true)) std::fputs("There is no backlight to switch off. A sleeping screen is only drawn black.\n", stderr);
 }
 
-// Uses the framebuffer's blanking call. `on_` only changes when the driver accepted it.
+// Never leaves the screen dark behind.
+DisplayPower::~DisplayPower() { set(true); }
+
 bool DisplayPower::set(bool on)
 {
-    if (on == on_ || fd_ < 0) return on == on_;
-    if (ioctl(fd_, FBIOBLANK, on ? FB_BLANK_UNBLANK : FB_BLANK_POWERDOWN) == 0) {
-        on_ = on;
-        return true;
-    }
-    std::perror("Could not switch the display");
-    return false;
+    if (on == on_) return true;
+    if (!write(on)) return false;
+    on_ = on;
+    return true;
+}
+
+// The kernel's values are 0 for on and 4 for off. The driver can refuse the value, which only shows after flushing.
+bool DisplayPower::write(bool on) const
+{
+    if (switch_.empty()) return false;
+    std::ofstream file(switch_);
+    file << (on ? 0 : 4) << std::flush;
+    return file.good();
 }
 
 // Goes through the input devices in order and picks the first that reports touch coordinates.

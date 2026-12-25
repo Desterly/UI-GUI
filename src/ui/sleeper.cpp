@@ -30,8 +30,8 @@ void Sleeper::update(int timeout_seconds, bool keep_awake)
         lv_display_get_inactive_time(display_) >= static_cast<uint32_t>(timeout_seconds) * 1000) sleep();
 }
 
-// Remote viewers show what is in the framebuffer, even while the panel is off. The text tells them why nothing else is
-// there. It goes away again when the panel cannot be switched off, so that the screen is at least black.
+// Remote viewers show what is in the framebuffer, even while the backlight is off. The text tells them why nothing else is
+// there. It goes away again when the backlight cannot be switched off, so that the screen is at least black.
 void Sleeper::sleep()
 {
     // On the top layer, so that a screen change underneath neither removes it nor lights the display.

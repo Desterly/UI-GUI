@@ -110,7 +110,7 @@ int run(const Arguments& arguments)
         return 1;
     }
     {
-        app::DisplayPower power(arguments.framebuffer);
+        app::DisplayPower power;
         Moonraker printer(arguments.socket);
         DeviceIndicators indicators;
         Wifi wifi;
