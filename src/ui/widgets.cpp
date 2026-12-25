@@ -27,11 +27,20 @@ int32_t text_width(const std::string& text, const lv_font_t* font)
     }
     return width;
 }
+// What belongs to a label.
+struct LabelData {
+    // LVGL writes dots into the label's own text, so the full text is kept here for comparison.
+    std::string text;
+    // The largest font of a label that adapts to its text.
+    std::optional<Face> largest;
+};
+LabelData& data_of(lv_obj_t* label) { return *static_cast<LabelData*>(lv_obj_get_user_data(label)); }
+
 // Tells the lists of a page from other widgets that can scroll, such as a text field.
 constexpr auto list_mark = LV_OBJ_FLAG_USER_1;
 // The height of a list entry, and the distance to the next one.
-constexpr int row_height = 43;
-constexpr int row_pitch = 49;
+constexpr int row_height = 46;
+constexpr int row_pitch = 50;
 }
 
 // Starts without any LVGL style, so that nothing has to be undone.
@@ -41,18 +50,18 @@ lv_obj_t* Widgets::panel(lv_obj_t* parent, int left, int top, int width, int hei
     lv_obj_remove_style_all(object);
     lv_obj_set_pos(object, x(left), y(top));
     lv_obj_set_size(object, x(width), y(height));
-    lv_obj_set_style_bg_color(object, lv_color_hex(theme::surface), 0);
+    lv_obj_set_style_bg_color(object, lv_color_hex(theme().card), 0);
     lv_obj_set_style_bg_opa(object, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(object, 12, 0);
+    lv_obj_set_style_radius(object, theme().radius, 0);
     lv_obj_remove_flag(object, LV_OBJ_FLAG_SCROLLABLE);
     return object;
 }
 
 // Creates a label of a fixed size. The original text is stored with it, for set() to compare.
 lv_obj_t* Widgets::text(lv_obj_t* parent, const std::string& value, int left, int top, int width,
-                        const lv_font_t* font, uint32_t color, int lines) const
+                        const Face& face, uint32_t color, int lines) const
 {
-    font = translator_.font(font);
+    const auto* font = translator_.font(face);
     auto* label = lv_label_create(parent);
     lv_obj_set_pos(label, x(left), y(top));
     lv_obj_set_width(label, x(width));
@@ -61,10 +70,9 @@ lv_obj_t* Widgets::text(lv_obj_t* parent, const std::string& value, int left, in
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(label, font, 0);
     lv_obj_set_style_text_color(label, lv_color_hex(color), 0);
-    // LVGL writes the dots into the label's own text, so the full text is kept here for comparison.
-    lv_obj_set_user_data(label, new std::string);
+    lv_obj_set_user_data(label, new LabelData);
     lv_obj_add_event_cb(label, [](lv_event_t* event) {
-        delete static_cast<std::string*>(lv_obj_get_user_data(static_cast<lv_obj_t*>(lv_event_get_target(event))));
+        delete static_cast<LabelData*>(lv_obj_get_user_data(static_cast<lv_obj_t*>(lv_event_get_target(event))));
     }, LV_EVENT_DELETE, nullptr);
     lv_label_set_text(label, "");
     set(label, value);
@@ -74,20 +82,47 @@ lv_obj_t* Widgets::text(lv_obj_t* parent, const std::string& value, int left, in
 // Tries the large font first. If the text is too wide, it becomes one line or two in a smaller font.
 lv_obj_t* Widgets::heading(lv_obj_t* parent, const std::string& value, int left, int top, int width) const
 {
-    auto* label = text(parent, value, left, top, width, &lv_font_montserrat_24, theme::ink);
+    auto* label = text(parent, value, left, top, width, theme().title, theme().ink);
     const std::string shown = shown_text(label);
     const auto* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
     if (text_width(shown, font) <= x(width)) return label;
     lv_obj_delete(label);
     // One smaller line, or two in the same place.
-    const auto smaller = text_width(shown, translator_.font(&lv_font_montserrat_18));
-    return text(parent, value, left, smaller <= x(width) ? top + 3 : top - 8, width, &lv_font_montserrat_18, theme::ink, 2);
+    const auto smaller = text_width(shown, translator_.font(theme().strong));
+    return text(parent, value, left, smaller <= x(width) ? top + 3 : top - 8, width, theme().strong, theme().ink, 2);
+}
+
+// The label gets its text last, when it is known that it adapts.
+lv_obj_t* Widgets::fitting_text(lv_obj_t* parent, const std::string& value, int left, int top, int width, const Face& face,
+                                uint32_t color) const
+{
+    auto* label = text(parent, "", left, top, width, face, color);
+    data_of(label).largest = face;
+    set(label, value);
+    return label;
+}
+
+// Tries one font after the other, and then moves the letters closer together. The last resort are dots.
+void Widgets::fit(lv_obj_t* label) const
+{
+    const auto& data = data_of(label);
+    const int room = lv_obj_get_style_width(label, LV_PART_MAIN);
+    const auto* largest = translator_.font(*data.largest);
+    const auto* font = largest;
+    for (const auto* face : {&theme().title, &theme().strong, &theme().body, &theme().small}) {
+        if (text_width(data.text, font) <= room) break;
+        if (face->pixels < data.largest->pixels) font = translator_.font(*face);
+    }
+    lv_obj_set_style_text_font(label, font, 0);
+    lv_obj_set_style_text_letter_space(label, text_width(data.text, font) > room ? -1 : 0, 0);
+    // The label keeps its height, and the text stays in the middle of it.
+    lv_obj_set_style_pad_top(label, (lv_font_get_line_height(largest) - lv_font_get_line_height(font)) / 2, 0);
 }
 
 // Only for labels that were made by text().
 const std::string& Widgets::shown_text(lv_obj_t* label)
 {
-    return *static_cast<std::string*>(lv_obj_get_user_data(label));
+    return data_of(label).text;
 }
 
 // Translates the text, and leaves the label alone if it says that already. Pages can therefore call this on every
@@ -96,10 +131,18 @@ void Widgets::set(lv_obj_t* label, const std::string& value) const
 {
     if (!label) return;
     const auto& translated = translator_.translate(value);
-    auto& shown = *static_cast<std::string*>(lv_obj_get_user_data(label));
-    if (shown == translated) return;
-    shown = translated;
-    lv_label_set_text(label, shown.c_str());
+    auto& data = data_of(label);
+    if (data.text == translated) return;
+    data.text = translated;
+    if (data.largest) fit(label);
+    lv_label_set_text(label, data.text.c_str());
+}
+
+// "On" stands out, so that a list of switches can be read at a glance.
+void Widgets::set_switch(lv_obj_t* label, std::optional<bool> on) const
+{
+    set(label, !on ? "--" : *on ? "On" : "Off");
+    set_text_color(label, on == true ? theme().accent : theme().subtle);
 }
 
 // A panel with a centered label. Colors for the pressed and disabled states are set here too.
@@ -107,16 +150,16 @@ lv_obj_t* Widgets::button(lv_obj_t* parent, const std::string& title, int left, 
                           Click action, bool primary) const
 {
     auto* object = panel(parent, left, top, width, height);
-    set_background(object, primary ? theme::mint : theme::surface);
-    lv_obj_set_style_bg_color(object, lv_color_hex(primary ? theme::mint_pressed : theme::border), LV_STATE_PRESSED);
-    lv_obj_set_style_bg_color(object, lv_color_hex(theme::surface_disabled), LV_STATE_DISABLED);
-    lv_obj_set_style_border_color(object, lv_color_hex(theme::border), 0);
-    lv_obj_set_style_border_color(object, lv_color_hex(theme::border_disabled), LV_STATE_DISABLED);
+    set_background(object, primary ? theme().accent : theme().button);
+    lv_obj_set_style_bg_color(object, lv_color_hex(primary ? theme().accent_pressed : theme().button_pressed), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(object, lv_color_hex(theme().button), LV_STATE_DISABLED);
+    lv_obj_set_style_border_color(object, lv_color_hex(theme().button_line), 0);
+    lv_obj_set_style_border_color(object, lv_color_hex(theme().button_line_disabled), LV_STATE_DISABLED);
     lv_obj_set_style_border_width(object, primary ? 0 : 1, 0);
     lv_obj_set_style_border_width(object, 1, LV_STATE_DISABLED);
-    lv_obj_set_style_text_color(object, lv_color_hex(primary ? theme::background : theme::ink), 0);
-    lv_obj_set_style_text_color(object, lv_color_hex(theme::disabled), LV_STATE_DISABLED);
-    auto* caption = text(object, title, 7, 0, width - 14, &lv_font_montserrat_16, theme::ink);
+    lv_obj_set_style_text_color(object, lv_color_hex(primary ? theme().on_accent : theme().ink), 0);
+    lv_obj_set_style_text_color(object, lv_color_hex(theme().disabled), LV_STATE_DISABLED);
+    auto* caption = fitting_text(object, title, 4, 0, width - 8, theme().strong, theme().ink);
     // Take the color from the button, so that the caption dims with it.
     lv_obj_remove_local_style_prop(caption, LV_STYLE_TEXT_COLOR, 0);
     lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, 0);
@@ -125,37 +168,75 @@ lv_obj_t* Widgets::button(lv_obj_t* parent, const std::string& title, int left, 
     return object;
 }
 
+// Looks like a panel, not like a button, because everything on it belongs together.
+lv_obj_t* Widgets::tile(lv_obj_t* parent, int left, int top, int width, int height, Click action, bool chosen) const
+{
+    auto* object = panel(parent, left, top, width, height);
+    lv_obj_set_style_bg_color(object, lv_color_hex(theme().card_pressed), LV_STATE_PRESSED);
+    // Unlike a border, an outline does not move what is on the tile.
+    lv_obj_set_style_outline_color(object, lv_color_hex(theme().accent), 0);
+    lv_obj_set_style_outline_width(object, chosen ? 2 : 0, 0);
+    lv_obj_set_style_outline_pad(object, -2, 0);
+    on_click(object, std::move(action));
+    return object;
+}
+
+// Taps go to what is behind it.
+lv_obj_t* Widgets::patch(lv_obj_t* parent, int left, int top, int width, int height, uint32_t color) const
+{
+    auto* object = panel(parent, left, top, width, height);
+    lv_obj_remove_flag(object, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_radius(object, theme().patch_radius, 0);
+    lv_obj_set_style_border_width(object, 1, 0);
+    lv_obj_set_style_border_color(object, lv_color_hex(theme().button_line), 0);
+    // Above the stripes of a spool with several colors.
+    lv_obj_set_style_border_post(object, true, 0);
+    set_background(object, color);
+    return object;
+}
+
 // Only a picture of the state.
 lv_obj_t* Widgets::check_box(lv_obj_t* parent, int left, int top, bool on) const
 {
     auto* box = panel(parent, left, top, 21, 21);
     lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_radius(box, 5, 0);
-    set_background(box, on ? theme::mint : theme::background);
-    if (on) text(box, LV_SYMBOL_OK, 3, 3, 18, &lv_font_montserrat_14, theme::background);
+    lv_obj_set_style_radius(box, theme().patch_radius, 0);
+    set_background(box, on ? theme().accent : theme().track);
+    if (on) text(box, LV_SYMBOL_OK, 3, 1, 18, theme().small, theme().on_accent);
     return box;
 }
 
 // Turns a button red.
 void Widgets::warn(lv_obj_t* button)
 {
-    set_background(button, theme::red);
-    lv_obj_set_style_bg_color(button, lv_color_hex(theme::red_pressed), LV_STATE_PRESSED);
-    lv_obj_set_style_text_color(button, lv_color_hex(theme::ink), 0);
+    set_background(button, theme().danger);
+    lv_obj_set_style_bg_color(button, lv_color_hex(theme().danger_pressed), LV_STATE_PRESSED);
+    lv_obj_set_style_text_color(button, lv_color_hex(theme().on_danger), 0);
     lv_obj_set_style_border_width(button, 0, 0);
 }
 
 // Creates an empty list. The rows are placed by row() and value_row().
-lv_obj_t* Widgets::scroll(lv_obj_t* parent, int top, int height) const
+lv_obj_t* Widgets::scroll(lv_obj_t* parent, int top, int height, int left, int width) const
 {
-    auto* list = panel(parent, 14, top, 452, height);
+    auto* list = panel(parent, left, top, width ? width : width_of(parent) - 28, height);
     lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, 0);
     lv_obj_set_style_radius(list, 0, 0);
     lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(list, list_mark);
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_width(list, 4, LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(list, 2, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(list, lv_color_hex(theme().subtle), LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(list, LV_OPA_COVER, LV_PART_SCROLLBAR);
     return list;
+}
+
+// Every panel gets its width from panel(), so it is known before LVGL has laid out the page.
+int Widgets::width_of(lv_obj_t* parent) const
+{
+    const int full = lv_display_get_horizontal_resolution(display_);
+    return (lv_obj_get_style_width(parent, LV_PART_MAIN) * 480 + full / 2) / full;
 }
 
 // Looks for the mark that scroll() leaves.
@@ -168,22 +249,26 @@ lv_obj_t* Widgets::find_scroll(lv_obj_t* page)
     return nullptr;
 }
 
-// A button across the list with its title on the left.
+// A tile across the list with its title on the left.
 lv_obj_t* Widgets::row(lv_obj_t* list, int index, const std::string& title, Click action) const
 {
-    auto* item = button(list, "", 0, index * row_pitch, 447, row_height, std::move(action));
-    text(item, title, 12, 12, 387, &lv_font_montserrat_16, theme::ink);
-    text(item, LV_SYMBOL_RIGHT, 418, 12, 22, &lv_font_montserrat_14, theme::subtle);
+    const int width = entry_width(list);
+    auto* item = tile(list, 0, index * row_pitch, width, row_height, std::move(action));
+    fitting_text(item, title, 14, 12, width - 50, theme().strong, theme().ink);
+    text(item, LV_SYMBOL_RIGHT, width - 28, 14, 20, theme().small, theme().subtle);
     return item;
 }
 
 // Like row(), with room for a value on the right.
-lv_obj_t* Widgets::value_row(lv_obj_t* list, int index, const std::string& title, Click action, int value_width) const
+lv_obj_t* Widgets::value_row(lv_obj_t* list, int index, const std::string& title, Click action, int value_width, bool opens) const
 {
-    auto* item = button(list, "", 0, index * row_pitch, 447, row_height, std::move(action));
-    text(item, title, 12, 12, 412 - value_width, &lv_font_montserrat_16, theme::ink);
-    auto* value = text(item, "", 435 - value_width, 12, value_width, &lv_font_montserrat_16, theme::mint);
-    lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
+    const int width = entry_width(list);
+    const int right = width - (opens ? 34 : 14);
+    auto* item = tile(list, 0, index * row_pitch, width, row_height, std::move(action));
+    fitting_text(item, title, 14, 12, right - value_width - 22, theme().strong, theme().ink);
+    auto* value = fitting_text(item, "", right - value_width, 12, value_width, theme().body, theme().subtle);
+    align_right(value);
+    if (opens) text(item, LV_SYMBOL_RIGHT, width - 28, 14, 20, theme().small, theme().subtle);
     return value;
 }
 
@@ -196,21 +281,21 @@ lv_obj_t* Widgets::entry(lv_obj_t* parent, const std::string& placeholder, int l
     lv_textarea_set_one_line(field, true);
     lv_obj_set_pos(field, x(left), y(top));
     lv_obj_set_size(field, x(width), y(height));
-    const auto* font = translator_.font(&lv_font_montserrat_16);
+    const auto* font = translator_.font(theme().body);
     lv_obj_set_style_text_font(field, font, 0);
     lv_obj_set_style_pad_hor(field, x(10), 0);
     lv_obj_set_style_pad_ver(field, (y(height) - lv_font_get_line_height(font)) / 2, 0);
-    set_background(field, theme::surface);
+    set_background(field, theme().card);
     lv_obj_set_style_bg_opa(field, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(field, 8, 0);
+    lv_obj_set_style_radius(field, theme().radius, 0);
     lv_obj_set_style_border_width(field, 1, 0);
-    lv_obj_set_style_border_color(field, lv_color_hex(theme::border), 0);
-    lv_obj_set_style_border_color(field, lv_color_hex(theme::mint), LV_STATE_FOCUSED);
-    set_text_color(field, theme::ink);
-    lv_obj_set_style_text_color(field, lv_color_hex(theme::subtle), LV_PART_TEXTAREA_PLACEHOLDER);
+    lv_obj_set_style_border_color(field, lv_color_hex(theme().button_line), 0);
+    lv_obj_set_style_border_color(field, lv_color_hex(theme().accent), LV_STATE_FOCUSED);
+    set_text_color(field, theme().ink);
+    lv_obj_set_style_text_color(field, lv_color_hex(theme().subtle), LV_PART_TEXTAREA_PLACEHOLDER);
     lv_obj_set_style_border_side(field, LV_BORDER_SIDE_LEFT, LV_PART_CURSOR | LV_STATE_FOCUSED);
     lv_obj_set_style_border_width(field, 2, LV_PART_CURSOR | LV_STATE_FOCUSED);
-    lv_obj_set_style_border_color(field, lv_color_hex(theme::mint), LV_PART_CURSOR | LV_STATE_FOCUSED);
+    lv_obj_set_style_border_color(field, lv_color_hex(theme().accent), LV_PART_CURSOR | LV_STATE_FOCUSED);
     lv_textarea_set_max_length(field, max_length);
     lv_textarea_set_placeholder_text(field, translator_.translate(placeholder).c_str());
     return field;
@@ -224,20 +309,20 @@ lv_obj_t* Widgets::dropdown(lv_obj_t* parent, const char* options, int left, int
     lv_obj_set_pos(object, x(left), y(top));
     lv_obj_set_size(object, x(width), y(height));
     for (auto* part : {object, lv_dropdown_get_list(object)}) {
-        lv_obj_set_style_text_font(part, translator_.font(&lv_font_montserrat_16), 0);
-        set_background(part, theme::surface);
+        lv_obj_set_style_text_font(part, translator_.font(theme().body), 0);
+        set_background(part, theme().card);
         lv_obj_set_style_bg_opa(part, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(part, 8, 0);
+        lv_obj_set_style_radius(part, theme().radius, 0);
         lv_obj_set_style_border_width(part, 1, 0);
-        lv_obj_set_style_border_color(part, lv_color_hex(theme::border), 0);
+        lv_obj_set_style_border_color(part, lv_color_hex(theme().button_line), 0);
         lv_obj_set_style_pad_hor(part, x(10), 0);
         lv_obj_set_style_pad_ver(part, y(11), 0);
-        set_text_color(part, theme::ink);
+        set_text_color(part, theme().ink);
     }
     auto* list = lv_dropdown_get_list(object);
     lv_obj_set_style_text_line_space(list, y(20), 0);
     lv_obj_set_style_bg_opa(list, LV_OPA_COVER, LV_PART_SELECTED);
-    lv_obj_set_style_bg_color(list, lv_color_hex(theme::border), LV_PART_SELECTED);
+    lv_obj_set_style_bg_color(list, lv_color_hex(theme().card_pressed), LV_PART_SELECTED);
     return object;
 }
 
@@ -254,7 +339,7 @@ lv_obj_t* Widgets::slider(lv_obj_t* parent, int left, int top, int width, int lo
     for (const auto part : {LV_PART_MAIN, LV_PART_INDICATOR, LV_PART_KNOB}) {
         lv_obj_set_style_radius(object, LV_RADIUS_CIRCLE, part);
         lv_obj_set_style_bg_opa(object, LV_OPA_COVER, part);
-        lv_obj_set_style_bg_color(object, lv_color_hex(part == LV_PART_MAIN ? theme::background : theme::mint), part);
+        lv_obj_set_style_bg_color(object, lv_color_hex(part == LV_PART_MAIN ? theme().track : theme().accent), part);
     }
     lv_obj_set_style_pad_all(object, y(7), LV_PART_KNOB);
     using Change = std::function<void(int)>;
@@ -273,10 +358,12 @@ lv_obj_t* Widgets::meter(lv_obj_t* parent, int left, int top, int width, int hei
 {
     auto* track = panel(parent, left, top, width, height);
     lv_obj_remove_flag(track, LV_OBJ_FLAG_CLICKABLE);
-    set_background(track, theme::border);
+    lv_obj_set_style_radius(track, height / 2, 0);
+    set_background(track, theme().track);
     auto* filled = panel(track, 0, 0, 1, height);
     lv_obj_remove_flag(filled, LV_OBJ_FLAG_CLICKABLE);
-    set_background(filled, theme::mint);
+    lv_obj_set_style_radius(filled, height / 2, 0);
+    set_background(filled, theme().accent);
     set_meter(track, 0);
     return track;
 }
@@ -297,7 +384,7 @@ lv_obj_t* Widgets::spinner(lv_obj_t* parent, int left, int top, int size) const
     lv_obj_remove_flag(object, LV_OBJ_FLAG_CLICKABLE);
     for (const auto part : {LV_PART_MAIN, LV_PART_INDICATOR}) {
         lv_obj_set_style_arc_width(object, y(size > 30 ? 5 : 3), part);
-        lv_obj_set_style_arc_color(object, lv_color_hex(part == LV_PART_MAIN ? theme::border : theme::mint), part);
+        lv_obj_set_style_arc_color(object, lv_color_hex(part == LV_PART_MAIN ? theme().track : theme().accent), part);
     }
     return object;
 }
@@ -325,13 +412,14 @@ lv_obj_t* Widgets::keyboard(lv_obj_t* parent, int top, int height, std::vector<l
     lv_obj_set_align(keys, LV_ALIGN_TOP_LEFT);
     lv_obj_set_pos(keys, x(14), y(top));
     lv_obj_set_size(keys, x(452), y(height));
-    set_background(keys, theme::background);
+    set_background(keys, theme().page);
     lv_obj_set_style_bg_opa(keys, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(keys, lv_color_hex(theme::surface), LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(keys, lv_color_hex(theme().card), LV_PART_ITEMS);
     lv_obj_set_style_bg_opa(keys, LV_OPA_COVER, LV_PART_ITEMS);
-    lv_obj_set_style_text_color(keys, lv_color_hex(theme::ink), LV_PART_ITEMS);
-    lv_obj_set_style_bg_color(keys, lv_color_hex(theme::border), LV_PART_ITEMS | LV_STATE_PRESSED);
-    lv_obj_set_style_radius(keys, 6, LV_PART_ITEMS);
+    lv_obj_set_style_text_color(keys, lv_color_hex(theme().ink), LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(keys, lv_color_hex(theme().button_pressed), LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_set_style_radius(keys, theme().radius, LV_PART_ITEMS);
+    lv_obj_set_style_text_font(keys, translator_.font(theme().strong), LV_PART_ITEMS);
     lv_obj_set_style_pad_gap(keys, 3, 0);
     lv_keyboard_set_textarea(keys, fields.front());
     const auto use = [keys](lv_obj_t* field) {

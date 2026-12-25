@@ -57,16 +57,18 @@ void Alerts::show(const DeviceMessage& alert)
     const auto& state = ui_.state();
     const auto known = ui_.translator().explain(alert.number(), ui_.translator().current() == "zh-CN");
     auto* card = make_.panel(layer, 16, 14, 448, 292);
+    lv_obj_set_style_border_width(card, 1, 0);
+    lv_obj_set_style_border_color(card, lv_color_hex(theme().line), 0);
     const auto title = known.title.empty() ? "Printer message" : known.title;
-    make_.text(card, title, 15, 13, 374, &lv_font_montserrat_18, theme::ink, 2);
+    make_.text(card, title, 15, 13, 374, theme().strong, theme().ink, 2);
     make_.button(card, LV_SYMBOL_CLOSE, 398, 10, 40, 36, [this] { dismiss(); });
     const int width = known.help.empty() ? 418 : 296;
-    code_ = make_.text(card, "Error Code | " + alert.full_number(), 15, 60, width, &lv_font_montserrat_14, theme::amber);
+    code_ = make_.text(card, "Error Code | " + alert.full_number(), 15, 60, width, theme().small, theme().caution);
     const bool print_paused = alert.from_monitoring() && state.active();
     add_text(card, known.text.empty() ? alert.text : known.text, width, 150);
     if (!known.help.empty()) {
         make_.qr_code(card, known.help, 325, 62, 100);
-        auto* caption = make_.text(card, "Fix Guide", 318, 177, 122, &lv_font_montserrat_14, theme::subtle);
+        auto* caption = make_.text(card, "Fix Guide", 318, 177, 122, theme().small, theme().subtle);
         lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, 0);
     }
     if (print_paused) {
@@ -89,10 +91,8 @@ void Alerts::show(const DeviceMessage& alert)
 void Alerts::add_text(lv_obj_t* card, const std::string& text, int width, int height)
 {
     // Some explanations are long, and all of it matters.
-    auto* area = make_.scroll(card, 82, height);
-    lv_obj_set_x(area, make_.x(15));
-    lv_obj_set_width(area, make_.x(width));
-    auto* label = make_.text(area, text, 0, 0, width - 8, &lv_font_montserrat_16, theme::subtle);
+    auto* area = make_.scroll(card, 82, height, 15, width);
+    auto* label = make_.text(area, text, 0, 0, width - 8, theme().body, theme().subtle);
     const auto* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
     lv_point_t size;
     lv_text_get_size(&size, Widgets::shown_text(label).c_str(), font, 0, 0, make_.x(width - 8), LV_TEXT_FLAG_NONE);

@@ -122,24 +122,21 @@ constexpr Alias aliases[]{
     {"Estimated time", "estimated"},
     {"Cooling nozzle", "extruder_cooling"},
     {"Use motor vibration compensation", "motor_denoise"},
-    {"Disconnected", "disconnected"}};
+    {"Disconnected", "disconnected"},
+    {"Heated bed", "heat_bed_temperature"},
+    {"Print speed", "print_speed"},
+    {"Fans", "wind"},
+    {"LED strip", "light"},
+    {"Choose a file", "select_file"}};
 
-// The installed font that has the letters of a language.
+// The installed font that has the letters of a language, or null when the fonts of the theme have them.
 const char* font_file(const std::string& language)
 {
     if (language == "he-IL") return "NotoSansHebrew-Regular.ttf";
     if (language == "ko-KR") return "NanumGothic-Regular.ttf";
     if (language == "zh-CN" || language == "zh-TW" || language == "ja-JP") return "HarmonyOS_Sans_SC_Regular.ttf";
-    return "Roboto-Medium.ttf";
-}
-
-// The size of one of the built-in fonts.
-int pixel_size(const lv_font_t* font)
-{
-    if (font == &lv_font_montserrat_24) return 24;
-    if (font == &lv_font_montserrat_18) return 18;
-    if (font == &lv_font_montserrat_16) return 16;
-    return 14;
+    if (language == "ru-RU") return "Roboto-Medium.ttf";
+    return nullptr;
 }
 }
 
@@ -254,16 +251,17 @@ const std::string& Translator::translate(const std::string& english) const
     return composed_[english] = std::move(result);
 }
 
-// Loads a font when it is first needed. Falls back to the built-in one if that fails.
-const lv_font_t* Translator::font(const lv_font_t* latin)
+// Loads a font when it is first needed. Falls back to the font of the theme if that fails.
+const lv_font_t* Translator::font(const Face& face)
 {
-    if (language_ == english_code) return latin;
-    const std::string file = font_file(language_);
-    const auto [item, inserted] = fonts_.try_emplace({file, pixel_size(latin)}, nullptr);
+    const char* file = font_file(language_);
+    if (!file) return face.font;
+    // The fallback belongs to the loaded font, so another theme needs one of its own.
+    const auto [item, inserted] = fonts_.try_emplace({file, face.font}, nullptr);
     if (inserted) {
-        item->second = lv_tiny_ttf_create_file(("A:" + resources_ + "/font/" + file).c_str(), pixel_size(latin));
-        // The Montserrat font also carries the interface symbols.
-        if (item->second) item->second->fallback = latin;
+        item->second = lv_tiny_ttf_create_file(("A:" + resources_ + "/font/" + file).c_str(), face.pixels);
+        // The fonts of the theme also carry the interface symbols.
+        if (item->second) item->second->fallback = face.font;
     }
-    return item->second ? item->second : latin;
+    return item->second ? item->second : face.font;
 }

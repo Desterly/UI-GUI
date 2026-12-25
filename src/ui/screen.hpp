@@ -3,6 +3,7 @@
 #pragma once
 
 #include "printer/moonraker.hpp"
+#include "ui/menu.hpp"
 #include "ui/widgets.hpp"
 
 #include <optional>
@@ -27,8 +28,11 @@ public:
     virtual void build() = 0;
     // Runs several times a second while the screen is shown.
     virtual void update() {}
-    // Back was pressed. Return false to stay.
+    // Back was pressed. Return false to stay. Something in the menu was tapped: the page only stays when it has opened
+    // a question.
     virtual bool leave() { return true; }
+    // The part of the menu that the page belongs to. Pages without one get the whole display.
+    virtual Section section() const { return Section::none; }
     // The display must not turn off now, because the user is working at the printer.
     virtual bool keep_awake() const { return false; }
 
@@ -39,11 +43,11 @@ public:
     void emergency_stop();
 
 protected:
-    void header(const std::string& title, bool connection_status = true);
-    // Takes a place in the corner of the page while the printer works.
-    void stop_button(int left, int top);
+    // The back button and the title. `status` adds the connection and, without a menu, the emergency stop.
+    void header(const std::string& title, bool status = true);
     // The line that shows results. Tap it to read a long message in full.
-    void notice(int top, int left = 14, int width = 452, int lines = 1);
+    // Without a width it goes across the page.
+    void notice(int top, int left = 14, int width = 0, int lines = 1);
     // Shows a message from this screen until the printer reports something newer.
     void say(std::string message);
     // Explains why an action was refused. An accepted action reports for itself.
@@ -57,7 +61,8 @@ protected:
     const PrinterState& state_;
     const Widgets& make_;
     Dialogs& dialogs_;
-    lv_obj_t* const root_;
+    // What the page builds on: the display, or the part of it next to the menu.
+    lv_obj_t* root_ = nullptr;
 
 private:
     friend class Ui;
@@ -67,8 +72,9 @@ private:
     void refresh();
     // What the notice line shows now.
     std::string notice_text() const;
+    void show_notice();
 
-    // Shows whether the printer is connected.
+    // Says so when the printer is not connected.
     lv_obj_t* connection_ = nullptr;
     // Turns while the printer works on a request.
     lv_obj_t* spinner_ = nullptr;

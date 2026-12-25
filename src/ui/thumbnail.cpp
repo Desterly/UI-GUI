@@ -16,7 +16,7 @@ void Thumbnail::build(const Widgets& make, lv_obj_t* parent, int left, int top, 
     width_ = width;
     height_ = height;
     frame_ = make.panel(parent, left, top, width, height);
-    Widgets::set_background(frame_, theme::background);
+    Widgets::set_background(frame_, theme().page);
 }
 
 // Replaces the picture. Scales it so that all of it fits into the frame.
@@ -27,11 +27,14 @@ void Thumbnail::show(const Widgets& make, const PlatePreview* plate)
     image_ = {};
     png_.clear();
     if (!plate || plate->png.empty() || !plate->width || !plate->height) {
-        auto* label = make.text(frame_, "Preview", 0, 0, width_, &lv_font_montserrat_14, theme::subtle);
+        // A small frame looks better without the word.
+        Widgets::show(frame_, width_ >= 100);
+        auto* label = make.text(frame_, "Preview", 0, 0, width_, theme().small, theme().subtle);
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_center(label);
         return;
     }
+    Widgets::show(frame_, true);
     png_ = plate->png;
     image_.header.magic = LV_IMAGE_HEADER_MAGIC;
     image_.header.cf = LV_COLOR_FORMAT_RAW_ALPHA;

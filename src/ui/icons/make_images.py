@@ -11,7 +11,8 @@ import cairosvg
 from PIL import Image
 
 SIZE = 24
-ICONS = ["radiator", "cube-outline", "webcam", "cloud-outline", "wifi"]
+ICONS = ["webcam", "cloud-outline", "wifi", "home-outline", "tune-vertical", "album", "cog-outline",
+         "file-outline", "bell-outline", "lightbulb-outline", "power"]
 
 folder = pathlib.Path(__file__).resolve().parent
 output = [

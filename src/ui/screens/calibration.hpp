@@ -20,6 +20,7 @@ bool calibration_available(const PrinterState& state, CalibrationTask task);
 class CalibrationScreen : public Screen {
 public:
     explicit CalibrationScreen(Ui& ui) : Screen(ui) {}
+    Section section() const override { return Section::settings; }
     void build() override;
     void update() override;
 
@@ -76,7 +77,10 @@ private:
     bool stopping_ = false;
     std::vector<lv_obj_t*> rows_;
     lv_obj_t* text_ = nullptr;
-    lv_obj_t* meter_ = nullptr;
+    lv_obj_t* dial_ = nullptr;
+    lv_obj_t* percent_ = nullptr;
+    // Turns in the middle of the dial while there is no percentage.
+    lv_obj_t* waiting_ = nullptr;
     lv_obj_t* secondary_ = nullptr;
     lv_obj_t* primary_ = nullptr;
 };

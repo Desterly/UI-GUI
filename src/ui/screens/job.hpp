@@ -5,6 +5,7 @@
 #include "device/device_indicators.hpp"
 #include "ui/print_draft.hpp"
 #include "ui/screen.hpp"
+#include "ui/screens/status.hpp"
 #include "ui/screens/filament.hpp"
 #include "ui/thumbnail.hpp"
 
@@ -68,6 +69,7 @@ private:
 class PrintScreen : public Screen {
 public:
     using Screen::Screen;
+    Section section() const override { return Section::home; }
     void build() override;
     void update() override;
 
@@ -76,7 +78,7 @@ private:
     enum class Mode { none, recovery, active, complete };
     Mode mode() const;
     std::string headline() const;
-    std::string progress_text() const;
+    void update_times();
     void update_temperatures();
     void primary_action();
     void stop_action();
@@ -84,16 +86,24 @@ private:
 
     PreviewLoader preview_;
     Thumbnail thumbnail_;
-    lv_obj_t* headline_ = nullptr;
-    lv_obj_t* filename_ = nullptr;
-    lv_obj_t* details_ = nullptr;
-    lv_obj_t* remaining_ = nullptr;
-    lv_obj_t* elapsed_ = nullptr;
+    // A small dial with its value and name next to it.
+    struct Gauge {
+        lv_obj_t* dial = nullptr;
+        lv_obj_t* value = nullptr;
+        lv_obj_t* name = nullptr;
+    };
+    void set_gauge(int index, const std::string& name, std::optional<int> value, std::optional<int> target);
+
     lv_obj_t* progress_ = nullptr;
-    lv_obj_t* bed_ = nullptr;
-    lv_obj_t* chamber_ = nullptr;
-    lv_obj_t* tool_ = nullptr;
-    lv_obj_t* nozzle_ = nullptr;
+    lv_obj_t* percent_ = nullptr;
+    lv_obj_t* filename_ = nullptr;
+    StatusIcons status_;
+    // The time that is left, or what the printer is doing. Only one of them is shown.
+    lv_obj_t* time_ = nullptr;
+    lv_obj_t* headline_ = nullptr;
+    lv_obj_t* details_ = nullptr;
+    lv_obj_t* layer_ = nullptr;
+    std::array<Gauge, 3> gauges_{};
     lv_obj_t* primary_ = nullptr;
     lv_obj_t* stop_ = nullptr;
     lv_obj_t* skip_ = nullptr;

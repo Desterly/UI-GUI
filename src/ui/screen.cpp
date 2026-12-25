@@ -10,7 +10,7 @@ using namespace std::chrono_literals;
 
 // Picks out the parts of Ui that pages use all the time.
 Screen::Screen(Ui& ui)
-    : ui_(ui), printer_(ui.printer()), state_(ui.state()), make_(ui.widgets()), dialogs_(ui.dialogs()), root_(ui.root())
+    : ui_(ui), printer_(ui.printer()), state_(ui.state()), make_(ui.widgets()), dialogs_(ui.dialogs())
 {}
 
 // Decides which printer messages are news for this page. Older ones are not repeated.
@@ -22,24 +22,20 @@ void Screen::open()
     seen_serial_ = state_.busy || recent ? state_.message_serial - 1 : state_.message_serial;
 }
 
-// The back button and the title. The right corner shows the connection, a spinner while the printer works, or the
-// emergency stop.
-void Screen::header(const std::string& title, bool connection_status)
+// The right corner shows a missing connection, a spinner while the printer works, or the emergency stop.
+void Screen::header(const std::string& title, bool status)
 {
-    make_.button(root_, LV_SYMBOL_LEFT, 14, 10, 44, 36, [this] { ui_.back(); });
-    make_.heading(root_, title, 70, 14, connection_status ? 252 : 396);
-    if (!connection_status) return;
-    connection_ = make_.text(root_, "", 326, 20, 140, &lv_font_montserrat_14, theme::mint);
-    lv_obj_set_style_text_align(connection_, LV_TEXT_ALIGN_RIGHT, 0);
-    spinner_ = make_.spinner(root_, 390, 17, 22);
+    const int width = make_.width_of(root_);
+    make_.button(root_, LV_SYMBOL_LEFT, 14, 10, 46, 38, [this] { ui_.back(); });
+    make_.heading(root_, title, 74, 15, width - 74 - (!status ? 14 : section() == Section::none ? 120 : 50));
+    if (!status) return;
+    connection_ = make_.text(root_, "", width - 154, 20, 140, theme().small, theme().caution);
+    Widgets::align_right(connection_);
+    spinner_ = make_.spinner(root_, width - 38, 17, 24);
     Widgets::show(spinner_, false);
-    stop_button(422, 10);
-}
-
-// Hidden until the printer does something.
-void Screen::stop_button(int left, int top)
-{
-    stop_ = make_.button(root_, LV_SYMBOL_POWER, left, top, 44, 36, [this] { emergency_stop(); });
+    // The menu has its own.
+    if (section() != Section::none) return;
+    stop_ = make_.button(root_, "E-stop", width - 104, 10, 90, 38, [this] { emergency_stop(); });
     Widgets::warn(stop_);
     Widgets::show(stop_, false);
 }
@@ -54,7 +50,7 @@ void Screen::emergency_stop()
 // Creates the notice line. Its text may be cut off, so a tap opens the whole message.
 void Screen::notice(int top, int left, int width, int lines)
 {
-    notice_ = make_.text(root_, "", left, top, width, &lv_font_montserrat_14, theme::amber, lines);
+    notice_ = make_.text(root_, "", left, top, width ? width : make_.width_of(root_) - 14 - left, theme().small, theme().caution, lines);
     lv_obj_set_ext_click_area(notice_, make_.y(6));
     Widgets::on_click(notice_, [this] {
         const auto text = notice_text();
@@ -67,7 +63,7 @@ void Screen::say(std::string message)
 {
     page_message_ = std::move(message);
     page_message_serial_ = state_.message_serial;
-    make_.set(notice_, notice_text());
+    show_notice();
 }
 
 // Goes with every action: `report(printer_.something())`.
@@ -87,21 +83,27 @@ std::string Screen::notice_text() const
     return hint();
 }
 
+// Hints are quieter than messages.
+void Screen::show_notice()
+{
+    if (!notice_) return;
+    const auto text = notice_text();
+    make_.set(notice_, text);
+    Widgets::set_text_color(notice_, text == hint() ? theme().subtle : theme().caution);
+}
+
 // Widgets are only changed when needed, because every change makes LVGL draw them again.
 void Screen::refresh()
 {
-    if (connection_) {
-        make_.set(connection_, ui_.connection_text());
-        Widgets::set_text_color(connection_, state_.ready ? theme::mint : theme::amber);
-    }
+    if (connection_) make_.set(connection_, state_.ready ? "" : ui_.connection_text());
     const auto toggle = [](lv_obj_t* widget, bool visible) {
         if (widget && lv_obj_has_flag(widget, LV_OBJ_FLAG_HIDDEN) == visible) Widgets::show(widget, visible);
     };
-    // These take the place of "Connected", which is evident then.
-    toggle(spinner_, state_.busy);
+    // They share a place.
+    toggle(spinner_, state_.busy && !(stop_ && state_.working()));
     toggle(stop_, state_.working());
     toggle(connection_, !state_.busy && !state_.working());
-    make_.set(notice_, notice_text());
+    show_notice();
     update();
 }
 

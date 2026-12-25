@@ -9,19 +9,23 @@
 // The menu.
 class SettingsScreen : public Screen {
 public:
-    using Screen::Screen;
+    explicit SettingsScreen(Ui& ui);
+    Section section() const override { return Section::settings; }
     void build() override;
     void update() override;
 
 private:
     // The address on the page. Its row only exists while a cable is connected.
     std::string ethernet_;
+    lv_obj_t* wifi_ = nullptr;
+    lv_obj_t* lan_ = nullptr;
 };
 
 // What this printer is: name, version, serial number and so on.
 class AboutScreen : public Screen {
 public:
     explicit AboutScreen(Ui& ui);
+    Section section() const override { return Section::settings; }
     void build() override;
     void update() override;
 
@@ -33,6 +37,7 @@ private:
 class TimeoutScreen : public Screen {
 public:
     using Screen::Screen;
+    Section section() const override { return Section::settings; }
     void build() override;
 };
 
@@ -40,6 +45,7 @@ public:
 class LanguageScreen : public Screen {
 public:
     using Screen::Screen;
+    Section section() const override { return Section::settings; }
     void build() override;
 };
 
@@ -47,6 +53,7 @@ public:
 class PreferencesScreen : public Screen {
 public:
     using Screen::Screen;
+    Section section() const override { return Section::settings; }
     void build() override;
     void update() override;
 
@@ -60,6 +67,7 @@ private:
 class MonitoringScreen : public Screen {
 public:
     using Screen::Screen;
+    Section section() const override { return Section::settings; }
     void build() override;
     void update() override;
 

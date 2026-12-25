@@ -6,21 +6,17 @@
 #include "ui/screens/filament.hpp"
 #include "ui/screens/files.hpp"
 #include "ui/screens/format.hpp"
-#include "ui/screens/glyphs.hpp"
 #include "ui/ui.hpp"
 
 #include <algorithm>
 
 namespace {
-// A small square in the color of a filament.
-void add_swatch(const Widgets& make, lv_obj_t* parent, int left, int top, int size, std::optional<uint32_t> color)
+// The name of a file without ".gcode", which says nothing new here.
+std::string file_title(const std::string& path)
 {
-    auto* swatch = make.panel(parent, left, top, size, size);
-    lv_obj_remove_flag(swatch, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_radius(swatch, 6, 0);
-    lv_obj_set_style_border_width(swatch, 1, 0);
-    lv_obj_set_style_border_color(swatch, lv_color_hex(theme::border), 0);
-    Widgets::set_background(swatch, color.value_or(theme::background));
+    const auto name = file_name(path);
+    const auto extension = file_extension(path);
+    return extension == ".gcode" ? name.substr(0, name.size() - extension.size()) : name;
 }
 }
 
@@ -28,7 +24,7 @@ void add_swatch(const Widgets& make, lv_obj_t* parent, int left, int top, int si
 void JobFilamentScreen::build()
 {
     header("Edit filament");
-    cards_.build(ui_, root_, 57);
+    cards_.build(ui_, root_, 57, 84);
     notice(238, 14, 452, 2);
     make_.button(root_, "Next", 322, 268, 144, 43, [this] { next(); }, true);
 }
@@ -100,16 +96,16 @@ void MappingScreen::add_row(int index, int slot)
     const int tool = draft_->options.mapping[slot];
     const auto wanted = draft_->expected(slot);
     const auto issues = draft_->issues(slot, tool);
-    auto* item = make_.button(list_, "", 0, index * 63, 447, 57, [this, slot] { choose_tool(slot); });
-    add_swatch(make_, item, 10, 9, 22, wanted.color);
+    auto* item = make_.tile(list_, 0, index * 63, make_.entry_width(list_), 58, [this, slot] { choose_tool(slot); });
+    make_.patch(item, 10, 9, 22, 22, wanted.color.value_or(theme().page));
     make_.text(item, "Filament " + std::to_string(slot + 1) + (wanted.material.empty() ? "" : " | " + wanted.material), 42, 10, 170,
-               &lv_font_montserrat_16, theme::ink);
-    make_.text(item, LV_SYMBOL_RIGHT, 216, 11, 20, &lv_font_montserrat_14, theme::subtle);
-    if (tool >= 0) add_swatch(make_, item, 240, 9, 22, state_.filament[tool].color);
-    make_.text(item, tool < 0 ? "Unassigned" : tool_title(tool) + " | " + filament_name(state_.filament[tool]), 272, 10, 168,
-               &lv_font_montserrat_16, theme::ink);
-    make_.text(item, issues.empty() ? "Ready" : issues.front().text, 42, 34, 396, &lv_font_montserrat_14,
-               issues.empty() ? theme::subtle : theme::amber);
+               theme().body, theme().ink);
+    make_.text(item, LV_SYMBOL_RIGHT, 216, 11, 20, theme().small, theme().subtle);
+    if (tool >= 0) make_.patch(item, 240, 9, 22, 22, state_.filament[tool].color.value_or(theme().page));
+    make_.text(item, tool < 0 ? "Unassigned" : tool_title(tool) + " | " + filament_name(state_.filament[tool]), 272, 10, 164,
+               theme().body, theme().ink);
+    make_.text(item, issues.empty() ? "Ready" : issues.front().text, 42, 34, 396, theme().small,
+               issues.empty() ? theme().subtle : theme().caution);
 }
 
 // Lists all four toolheads, with what is loaded in them.
@@ -121,7 +117,7 @@ void MappingScreen::choose_tool(int slot)
         const auto issues = draft_->issues(slot, tool);
         auto title = tool_title(tool) + " | " + (!issues.empty() && issues.front().blocking ? issues.front().text : filament_name(state_.filament[tool]));
         choices.push_back({std::move(title), [this, slot, tool] { draft_->choose_tool(slot, tool); }, tool == current,
-                           state_.filament[tool].color.value_or(theme::background)});
+                           state_.filament[tool].color.value_or(theme().page)});
     }
     dialogs_.choose("Toolhead for filament " + std::to_string(slot + 1), std::move(choices));
 }
@@ -133,10 +129,10 @@ void JobOptionsScreen::build()
     auto* list = make_.scroll(root_, 56, 190);
     int index = 0;
     const auto option = [this, list, &index](const std::string& title, bool& setting) {
-        make_.set(make_.value_row(list, index++, title, [this, value = &setting] {
+        make_.set_switch(make_.value_row(list, index++, title, [this, value = &setting] {
             *value = !*value;
             ui_.rebuild();
-        }), on_off(setting));
+        }), setting);
     };
     auto& options = draft_->options;
     option("Heated Bed Leveling", options.level);
@@ -146,7 +142,7 @@ void JobOptionsScreen::build()
         ui_.rebuild();
     });
     if (advanced_) {
-        make_.set(make_.value_row(list, index++, "Dynamic Flow Calibration", [this] {
+        make_.set_switch(make_.value_row(list, index++, "Dynamic Flow Calibration", [this] {
             auto& choice = draft_->options;
             choice.flow = !choice.flow;
             // Start from the toolheads that this job uses.
@@ -155,7 +151,7 @@ void JobOptionsScreen::build()
                 if (choice.flow && choice.mapping[slot] >= 0) choice.flow_tools[choice.mapping[slot]] = true;
             }
             ui_.rebuild();
-        }), on_off(options.flow));
+        }), options.flow);
         for (int tool = 0; tool < tool_count; ++tool) {
             const auto number = std::to_string(tool + 1);
             if (options.flow) option("Calibrate toolhead " + number, options.flow_tools[tool]);
@@ -164,9 +160,9 @@ void JobOptionsScreen::build()
                 continue;
             }
             options.unload[tool] = false;
-            make_.set(make_.value_row(list, index++, "Unload toolhead " + number + " after print", [this] {
+            make_.set_switch(make_.value_row(list, index++, "Unload toolhead " + number + " after print", [this] {
                 say("Flexible filament has to be unloaded by hand");
-            }), "Off");
+            }), false);
         }
     }
     notice(262, 14, 298, 2);
@@ -210,31 +206,33 @@ void JobOptionsScreen::send()
     else report(false);
 }
 
-// The job at the top, the temperatures below it, and the controls of the job at the bottom.
+// The progress on the left, the job next to it, and the temperatures and buttons below.
 void PrintScreen::build()
 {
-    header("Print");
-    auto* card = make_.panel(root_, 14, 54, 452, 137);
-    headline_ = make_.text(card, "", 12, 7, 296, &lv_font_montserrat_24, theme::ink);
-    filename_ = make_.text(card, "", 12, 39, 296, &lv_font_montserrat_16, theme::subtle);
-    details_ = make_.text(card, "", 12, 62, 296, &lv_font_montserrat_16, theme::ink);
-    remaining_ = make_.text(card, "", 12, 85, 150, &lv_font_montserrat_16, theme::mint);
-    elapsed_ = make_.text(card, "", 162, 86, 146, &lv_font_montserrat_14, theme::subtle);
-    lv_obj_set_style_text_align(elapsed_, LV_TEXT_ALIGN_RIGHT, 0);
-    progress_ = make_.meter(card, 12, 114, 296, 11);
-    thumbnail_.build(make_, card, 320, 6, 124, 124);
+    progress_ = make_.dial(root_, 14, 10, 144, 0, 100);
+    percent_ = make_.text(progress_, "", 0, 0, 144, theme().huge, theme().ink);
+    Widgets::align_center(percent_);
+    lv_obj_center(percent_);
+    filename_ = make_.text(root_, "", 172, 9, 122, theme().body, theme().subtle);
+    status_.build(ui_, root_, 300, 9);
+    time_ = make_.text(root_, "", 172, 36, 218, theme().large, theme().ink);
+    headline_ = make_.text(root_, "", 172, 40, 218, theme().title, theme().ink);
+    details_ = make_.text(root_, "", 172, 82, 158, theme().small, theme().subtle);
+    layer_ = make_.text(root_, "", 172, 105, 158, theme().strong, theme().ink);
+    thumbnail_.build(make_, root_, 336, 78, 54, 54);
     thumbnail_.show(make_, preview_.plate(1));
-    auto* temperatures = make_.panel(root_, 14, 197, 452, 36);
-    create_glyph(temperatures, Glyph::bed, 9, 5);
-    bed_ = make_.text(temperatures, "", 38, 8, 98, &lv_font_montserrat_16, theme::ink);
-    create_glyph(temperatures, Glyph::chamber, 143, 5);
-    chamber_ = make_.text(temperatures, "", 172, 8, 56, &lv_font_montserrat_16, theme::ink);
-    tool_ = make_.text(temperatures, "", 238, 9, 94, &lv_font_montserrat_14, theme::mint);
-    nozzle_ = make_.text(temperatures, "", 334, 8, 112, &lv_font_montserrat_16, theme::ink);
-    notice(236);
-    primary_ = make_.button(root_, "Pause", 14, 256, 145, 52, [this] { primary_action(); }, true);
-    stop_ = make_.button(root_, "Stop", 167, 256, 145, 52, [this] { stop_action(); });
-    skip_ = make_.button(root_, "Skip Objects", 320, 256, 146, 52, [this] { ui_.open<ObjectsScreen>(); });
+    notice(139, 172);
+    constexpr int lefts[]{14, 150, 268};
+    constexpr int highest[]{320, 120, 80};
+    for (int index = 0; index < 3; ++index) {
+        auto& gauge = gauges_[index];
+        gauge.dial = make_.dial(root_, lefts[index], 168, 56, 0, highest[index]);
+        gauge.value = make_.text(root_, "", lefts[index] + 63, 169, 62, theme().title, theme().ink);
+        gauge.name = make_.fitting_text(root_, "", lefts[index] + 63, 201, 72, theme().small, theme().subtle);
+    }
+    primary_ = make_.button(root_, "Pause", 14, 240, 150, 68, [this] { primary_action(); }, true);
+    stop_ = make_.button(root_, "Stop", 172, 240, 105, 68, [this] { stop_action(); });
+    skip_ = make_.button(root_, "Skip", 285, 240, 105, 68, [this] { ui_.open<ObjectsScreen>(); });
 }
 
 // A running job comes before anything else.
@@ -255,21 +253,14 @@ std::string PrintScreen::headline() const
     if (!current.empty()) return current;
     if (state_.paused()) return "Paused";
     if (state_.job == "printing") return "Printing";
-    if (state_.busy) return "Starting print";
+    // After a print was stopped, the printer still tidies up.
+    if (state_.busy) return state_.job == "cancelled" ? "Working" : "Starting print";
     if (state_.job == "error") return "Print error";
     if (state_.job == "cancelled") return "Print cancelled";
     return "Print status";
 }
 
-// Percent and layer, as far as they are known.
-std::string PrintScreen::progress_text() const
-{
-    auto text = reading(state_.progress, "%");
-    if (state_.layer && state_.total_layers) {
-        text += " | Layer " + std::to_string(*state_.layer) + "/" + std::to_string(*state_.total_layers);
-    }
-    return text;
-}
+
 
 // Texts and buttons change with the state of the job.
 void PrintScreen::update()
@@ -280,41 +271,53 @@ void PrintScreen::update()
         printer_.query(Query::metadata, state_.filename);
     }
     const auto current = mode();
-    make_.set(headline_, headline());
-    make_.set(filename_, state_.ready ? file_name(state_.filename) : state_.fault);
-    make_.set(details_, progress_text());
-    const auto left = remaining_seconds(state_);
-    make_.set(remaining_, left ? duration(*left) + " left" : "");
-    make_.set(elapsed_, state_.elapsed ? duration(*state_.elapsed) + " elapsed" : "");
-    Widgets::set_meter(progress_, state_.progress.value_or(0));
+    make_.set(percent_, reading(state_.progress, "%"));
+    Widgets::set_dial(progress_, state_.progress);
+    make_.set(filename_, state_.ready ? file_title(state_.filename) : state_.fault);
+    status_.update(ui_);
+    update_times();
     update_temperatures();
     make_.set_caption(primary_, current == Mode::recovery ? "Recover" : current == Mode::complete ? "Reprint" :
-                                state_.paused() ? "Resume" : "Pause");
+                                current == Mode::none ? "Done" : state_.paused() ? "Resume" : "Pause");
     make_.set_caption(stop_, current == Mode::recovery ? "Discard" : current == Mode::complete ? "Completed" : "Stop");
-    Widgets::enable(primary_, current == Mode::recovery || current == Mode::complete || state_.paused() ||
-                              state_.job == "printing");
+    Widgets::enable(primary_, current != Mode::active || state_.paused() || state_.job == "printing");
     Widgets::enable(stop_, current != Mode::none);
     Widgets::enable(skip_, current == Mode::active && !state_.objects.empty());
 }
 
-// The bed, the chamber, and the toolhead in use. The target is only shown while there is one.
-void PrintScreen::update_temperatures()
+// The time that is left is the most interesting while the printer really prints. Otherwise it says what it is doing.
+void PrintScreen::update_times()
 {
-    const auto heater = [](std::optional<int> value, std::optional<int> target) {
-        return target.value_or(0) > 0 ? reading(value, "") + " / " + reading(target, "°C") : reading(value, "°C");
-    };
-    make_.set(bed_, heater(state_.bed, state_.bed_target));
-    make_.set(chamber_, reading(state_.chamber, "°C"));
-    int active = -1;
-    for (int tool = 0; tool < tool_count; ++tool) {
-        if (state_.is_active_tool(tool)) active = tool;
-    }
-    if (const int moving = state_.moving_tool(); moving >= 0) active = moving;
-    make_.set(tool_, active < 0 ? "No toolhead" : tool_title(active));
-    make_.set(nozzle_, active < 0 ? "" : heater(state_.tools[active].temperature, state_.tools[active].target));
+    const auto left = remaining_seconds(state_);
+    const auto elapsed = state_.elapsed ? duration(*state_.elapsed) + " elapsed" : "";
+    const bool counting = left && mode() == Mode::active && !state_.paused() && phase(state_).empty();
+    make_.set(time_, counting ? duration(*left) : "");
+    make_.set(headline_, counting ? "" : headline());
+    make_.set(details_, counting ? "left" + (elapsed.empty() ? "" : ", " + elapsed) :
+                        left && mode() == Mode::active ? duration(*left) + " left" : elapsed);
+    make_.set(layer_, state_.layer && state_.total_layers
+                          ? "Layer " + std::to_string(*state_.layer) + " of " + std::to_string(*state_.total_layers) : "");
 }
 
-// Pause, resume, reprint or recover.
+// The toolhead in use, the bed, and the chamber. The target is only marked while there is one.
+void PrintScreen::update_temperatures()
+{
+    const int tool = shown_tool(state_);
+    if (tool < 0) set_gauge(0, "No toolhead", {}, {});
+    else set_gauge(0, tool_title(tool), state_.tools[tool].temperature, state_.tools[tool].target);
+    set_gauge(1, "Bed", state_.bed, state_.bed_target);
+    set_gauge(2, "Chamber", state_.chamber, {});
+}
+
+void PrintScreen::set_gauge(int index, const std::string& name, std::optional<int> value, std::optional<int> target)
+{
+    const auto& gauge = gauges_[index];
+    make_.set(gauge.name, name);
+    make_.set(gauge.value, reading(value, "°"));
+    Widgets::set_dial(gauge.dial, value, target.value_or(0) > 0 ? target : std::nullopt);
+}
+
+// Pause, resume, reprint or recover. After a print that did not finish, there is only the way back.
 void PrintScreen::primary_action()
 {
     switch (mode()) {
@@ -329,6 +332,7 @@ void PrintScreen::primary_action()
         else report(printer_.print(PrintAction::pause));
         break;
     case Mode::none:
+        ui_.home();
         break;
     }
 }
@@ -398,10 +402,8 @@ void ObjectsScreen::build()
 {
     header("Skip Objects");
     map_ = make_.panel(root_, 14, 57, map_size, map_size);
-    Widgets::set_background(map_, theme::surface);
-    list_ = make_.scroll(root_, 57, map_size);
-    lv_obj_set_x(list_, make_.x(232));
-    lv_obj_set_width(list_, make_.x(234));
+    Widgets::set_background(map_, theme().card);
+    list_ = make_.scroll(root_, 57, map_size, 232, 234);
     notice(282, 14, 280);
     skip_ = make_.button(root_, "Skip", 322, 273, 144, 39, [this] { skip(); }, true);
     filled_ = false;
@@ -453,16 +455,15 @@ void ObjectsScreen::fill()
     for (const auto& object : objects_) {
         const bool done = skipped(object.name);
         const bool chosen = chosen_.count(object.name) != 0;
-        auto* item = make_.button(list_, "", 0, index * 44, 228, 39, [this, name = object.name] { toggle(name); });
+        auto* item = make_.tile(list_, 0, index * 48, 226, 44, [this, name = object.name] { toggle(name); }, chosen);
         Widgets::enable(item, !done);
-        if (chosen) lv_obj_set_style_border_color(item, lv_color_hex(theme::mint), 0);
-        make_.text(item, std::to_string(index + 1) + "  " + object.name, 9, 4, 210, &lv_font_montserrat_14,
-                   done ? theme::disabled : theme::ink);
-        make_.text(item, done ? "Skipped" : chosen ? "Selected" : object.name == current_ ? "Printing now" : "", 9, 20, 210,
-                   &lv_font_montserrat_14, chosen ? theme::mint : theme::subtle);
+        make_.text(item, std::to_string(index + 1) + "  " + object.name, 9, 3, 208, theme().small,
+                   done ? theme().disabled : theme().ink);
+        make_.text(item, done ? "Skipped" : chosen ? "Selected" : object.name == current_ ? "Printing now" : "", 9, 22, 208,
+                   theme().small, chosen ? theme().accent : theme().subtle);
         ++index;
     }
-    if (!index) make_.text(list_, "No object names reported.", 4, 8, 220, &lv_font_montserrat_14, theme::subtle, 2);
+    if (!index) make_.text(list_, "No object names reported.", 4, 8, 220, theme().small, theme().subtle, 2);
     lv_obj_scroll_to_y(list_, scroll, LV_ANIM_OFF);
     draw_map();
 }
@@ -504,9 +505,9 @@ void ObjectsScreen::draw_map()
         lv_obj_set_pos(area, static_cast<int>((left + right - touch_width) / 2), static_cast<int>((top + bottom - touch_height) / 2));
         lv_obj_set_size(area, static_cast<int>(touch_width), static_cast<int>(touch_height));
         if (!done) Widgets::on_click(area, [this, name = object.name] { toggle(name); });
-        const uint32_t color = done ? theme::disabled : chosen ? theme::mint : object.name == current_ ? theme::amber : theme::ink;
-        auto* number = make_.text(area, std::to_string(index), 0, 0, 24, &lv_font_montserrat_14, color);
-        lv_obj_set_style_text_align(number, LV_TEXT_ALIGN_CENTER, 0);
+        const uint32_t color = done ? theme().disabled : chosen ? theme().accent : object.name == current_ ? theme().good : theme().ink;
+        auto* number = make_.text(area, std::to_string(index), 0, 0, 24, theme().small, color);
+        Widgets::align_center(number);
         lv_obj_center(number);
         auto* line = lv_line_create(map_);
         lv_obj_remove_flag(line, LV_OBJ_FLAG_CLICKABLE);
@@ -514,8 +515,8 @@ void ObjectsScreen::draw_map()
         lv_obj_set_style_line_width(line, chosen ? 3 : 2, 0);
         lv_obj_set_style_line_color(line, lv_color_hex(color), 0);
     }
-    if (!any) make_.text(map_, "This file does not describe where its objects are.", 12, 80, map_size - 24, &lv_font_montserrat_14,
-                         theme::subtle, 3);
+    if (!any) make_.text(map_, "This file does not describe where its objects are.", 12, 80, map_size - 24, theme().small,
+                         theme().subtle, 3);
 }
 
 // Asks first, because a skipped object cannot be finished later.

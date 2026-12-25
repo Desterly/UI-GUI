@@ -126,17 +126,34 @@ struct Fixture {
         lv_obj_send_event(lv_obj_get_child(card, -1), LV_EVENT_CLICKED, nullptr);
         settle(.02);
     }
-    // The back button. Other arrows can follow it on the page.
+    // The back button, which is in the first row of the page. The main pages have none, so there it is the way home.
     void back()
     {
         lv_obj_t* arrow = nullptr;
+        lv_obj_update_layout(ui->root());
         visit(ui->root(), [&](lv_obj_t* object) {
-            if (!arrow && label_text(object) == LV_SYMBOL_LEFT) arrow = object;
+            if (label_text(object) != LV_SYMBOL_LEFT) return;
+            lv_area_t area;
+            lv_obj_get_coords(object, &area);
+            if (area.y2 < 50) arrow = object;
         });
-        CHECK(arrow);
-        lv_obj_send_event(lv_obj_get_parent(arrow), LV_EVENT_CLICKED, nullptr);
+        if (arrow) lv_obj_send_event(lv_obj_get_parent(arrow), LV_EVENT_CLICKED, nullptr);
+        else menu("Home");
         settle(.02);
     }
+    // Taps an entry of the menu, which is the first thing on the display.
+    void menu(const std::string& title)
+    {
+        lv_obj_t* entry = nullptr;
+        visit(lv_obj_get_child(ui->root(), 0), [&](lv_obj_t* object) {
+            if (label_text(object) == title) entry = lv_obj_get_parent(object);
+        });
+        CHECK(entry && !lv_obj_has_flag(entry, LV_OBJ_FLAG_HIDDEN));
+        lv_obj_send_event(entry, LV_EVENT_CLICKED, nullptr);
+        settle(.02);
+    }
+    // Whether the menu offers this now.
+    bool offers(const std::string& title) { return !lv_obj_has_flag(lv_obj_get_parent(find(title)), LV_OBJ_FLAG_HIDDEN); }
     // Every text on the page, for the message of a failed test.
     std::string dump()
     {
@@ -377,7 +394,8 @@ TEST(a_print_can_be_started_and_stopped)
     f.accept();
     f.settle();
     CHECK_EQUAL(f.mock.count("printer.print.cancel"), 1U);
-    f.back();
+    f.status(R"({"print_stats": {"state": "cancelled"}, "machine_state_manager": {"main_state": 0}})");
+    f.tap("Done");
     CHECK(f.ui->is_open<HomeScreen>() && !f.ui->is_open<PrintScreen>());
 }
 
@@ -386,9 +404,12 @@ TEST(a_new_job_opens_the_print_screen)
     Fixture f;
     f.status(R"({"print_stats": {"state": "printing", "filename": "a.gcode"}, "machine_state_manager": {"main_state": 1}})");
     CHECK(f.ui->is_open<PrintScreen>());
-    f.back();
-    f.settle();
+    // The running print stands in for the start page.
+    f.menu("Settings");
     CHECK(!f.ui->is_open<PrintScreen>());
+    f.menu("Home");
+    f.settle();
+    CHECK(f.ui->is_open<PrintScreen>());
 }
 
 TEST(the_print_page_shows_the_temperatures_and_the_toolhead)
@@ -401,18 +422,25 @@ TEST(the_print_page_shows_the_temperatures_and_the_toolhead)
                  "extruder": {"temperature": 150, "target": 0}})");
     CHECK(f.ui->is_open<PrintScreen>());
     f.screenshot("print-temperatures");
-    CHECK(f.shows("59 / 60°C") && f.shows("31°C"));
-    CHECK(f.shows("Toolhead 3") && f.shows("219 / 220°C"));
-    // Without a target there is only the temperature.
+    CHECK(f.shows("59°") && f.shows("31°"));
+    CHECK(f.shows("Toolhead 3") && f.shows("219°"));
     f.status(R"({"toolhead": {"extruder": "extruder"}})");
-    CHECK(f.shows("Toolhead 1") && f.shows("150°C"));
+    CHECK(f.shows("Toolhead 1") && f.shows("150°"));
     // The longest values still have to fit.
     f.status(R"({"heater_bed": {"temperature": 100, "target": 100}, "extruder": {"temperature": 285, "target": 285},
                  "virtual_sdcard": {"progress": 0.5},
                  "print_stats": {"filename": "Christmas_Door_frame_-_Door_Corner_Decoration_0.2mm.gcode", "print_duration": 44700,
                                  "info": {"current_layer": 1234, "total_layer": 2468}}})");
-    CHECK(f.shows("50% | Layer 1234/2468") && f.shows("12 h 25 min elapsed"));
+    CHECK(f.shows("50%") && f.shows("Layer 1234 of 2468") && f.shows("left, 12 h 25 min elapsed"));
     f.screenshot("print-temperatures-high");
+    // The slicer's estimate says how long it still takes, unless the printer waits.
+    f.mock.answer("server.files.metadata", R"({"estimated_time": 90000})");
+    f.status(R"({"print_stats": {"filename": "b.gcode"}})");
+    f.settle();
+    CHECK(f.shows("12 h 30 min"));
+    f.screenshot("print-time");
+    f.status(R"({"print_stats": {"state": "paused"}})");
+    CHECK(f.shows("Paused") && f.shows("Resume"));
 }
 
 TEST(a_recording_shows_as_camera_in_use)
@@ -448,7 +476,7 @@ TEST(files_come_back_after_a_klipper_restart)
     f.mock.notify("notify_klippy_ready");
     f.settle();
     CHECK(f.shows("a.gcode"));
-    CHECK(f.shows("Connected"));
+    CHECK(!f.shows("Disconnected") && !f.shows("Waiting for Klipper"));
 }
 
 TEST(reprint_keeps_the_file_list_available)
@@ -484,7 +512,7 @@ TEST(objects_are_picked_on_the_map_and_skipped)
         {"name": "CUBE_1", "polygon": [[40, 40], [90, 40], [90, 90], [40, 90]]},
         {"name": "CUBE_2", "polygon": [[150, 60], [220, 60], [185, 130]]},
         {"name": "CUBE_3", "polygon": [[60, 180], [110, 180], [110, 230], [60, 230]]}], "excluded_objects": [], "current_object": "CUBE_2"}})");
-    f.tap("Skip Objects");
+    f.tap("Skip");
     CHECK(f.shows("Printing now"));
     CHECK(f.disabled("Skip"));
     f.tap("1  CUBE_1");
@@ -514,9 +542,8 @@ TEST(long_text_stays_on_its_line)
         lv_obj_update_layout(label);
         return lv_obj_get_height(label) == lv_font_get_line_height(lv_obj_get_style_text_font(label, LV_PART_MAIN));
     };
-    CHECK(one_line(f.find(name)));
     f.tap("Details");
-    CHECK(one_line(f.find(name)));
+    CHECK(one_line(f.find(name.substr(0, name.size() - 6))));
     f.screenshot("print-long");
     f.ui->home();
     f.ui->open<FilesScreen>();
@@ -535,13 +562,13 @@ TEST(disabled_buttons_look_disabled)
     f.open_file();
     CHECK(f.disabled("Next"));
     auto* caption = f.find("Next");
-    CHECK(lv_color_eq(lv_obj_get_style_text_color(caption, LV_PART_MAIN), lv_color_hex(theme::disabled)));
-    CHECK(!lv_color_eq(lv_obj_get_style_bg_color(lv_obj_get_parent(caption), LV_PART_MAIN), lv_color_hex(theme::background)));
+    CHECK(lv_color_eq(lv_obj_get_style_text_color(caption, LV_PART_MAIN), lv_color_hex(theme().disabled)));
+    CHECK(!lv_color_eq(lv_obj_get_style_bg_color(lv_obj_get_parent(caption), LV_PART_MAIN), lv_color_hex(theme().accent)));
     f.screenshot("file-disabled");
     f.mock.reply(R"({"slicer": "Orca", "filament_used_mm": [1]})");
     f.settle();
     CHECK(!f.disabled("Next"));
-    CHECK(lv_color_eq(lv_obj_get_style_text_color(caption, LV_PART_MAIN), lv_color_hex(theme::background)));
+    CHECK(lv_color_eq(lv_obj_get_style_text_color(caption, LV_PART_MAIN), lv_color_hex(theme().on_accent)));
 }
 
 TEST(large_thumbnails_are_drawn)
@@ -914,14 +941,11 @@ TEST(an_interrupted_print_is_offered_once)
     CHECK_EQUAL(f.mock.scripts().back(), "SDCARD_PRINT_PL_RESTORE");
 }
 
-TEST(home_pauses_and_stops_a_job)
+TEST(the_print_page_pauses_and_stops_a_job)
 {
     Fixture f;
     f.status(R"({"print_stats": {"state": "printing", "filename": "a.gcode"}, "machine_state_manager": {"main_state": 1}, "virtual_sdcard": {"progress": 0.4}})");
     f.screenshot("print-active");
-    f.back();
-    CHECK(!f.ui->is_open<PrintScreen>());
-    f.screenshot("home-active");
     f.tap("Pause");
     f.settle();
     CHECK_EQUAL(f.mock.count("printer.print.pause"), 1U);
@@ -1151,7 +1175,8 @@ TEST(messages_are_explained)
         f.screenshot("message-detail");
         f.tap("Troubleshoot");
         CHECK(f.ui->is_open<FilamentScreen>());
-        f.back();
+        f.ui->back();
+        f.settle();
         f.tap("Clear");
         f.settle();
         CHECK_EQUAL(f.mock.count("server.exception.clear"), 1U);
@@ -1306,18 +1331,21 @@ TEST(ai_monitoring_asks_before_resuming_in_heat)
 TEST(an_emergency_stop_is_offered_while_the_printer_works)
 {
     Fixture f;
-    CHECK(lv_obj_has_flag(lv_obj_get_parent(f.find(LV_SYMBOL_POWER)), LV_OBJ_FLAG_HIDDEN));
+    CHECK(f.offers("Files") && !f.offers("E-stop"));
     f.status(printing);
     f.screenshot("print-stop-button");
-    f.ui->home();
-    f.settle();
-    CHECK(!lv_obj_has_flag(lv_obj_get_parent(f.find(LV_SYMBOL_POWER)), LV_OBJ_FLAG_HIDDEN));
-    f.screenshot("home-stop-button");
-    f.tap(LV_SYMBOL_POWER);
+    // It takes the place of the files on every page with a menu.
+    f.menu("Control");
+    CHECK(!f.offers("Files") && f.offers("E-stop"));
+    f.menu("E-stop");
     f.screenshot("emergency-stop");
     f.tap("Cancel");
     CHECK_EQUAL(f.mock.count("printer.emergency_stop"), 0U);
-    f.tap(LV_SYMBOL_POWER);
+    // Pages without a menu have it at the top.
+    f.ui->open<ObjectsScreen>();
+    f.settle();
+    f.screenshot("objects-stop-button");
+    f.tap("E-stop");
     f.tap("Stop now");
     CHECK_EQUAL(f.mock.count("printer.emergency_stop"), 1U);
     CHECK_EQUAL(f.mock.count("printer.print.cancel"), 0U);
@@ -1419,15 +1447,56 @@ TEST(sensitivity_and_lan_settings_work)
 }
 
 namespace {
+// Fails when something on the page still looks like the first theme although another one is in use.
+void check_theme(Fixture& f, const std::string& page)
+{
+    const auto& first = *themes().front();
+    if (&theme() == &first) return;
+    const uint32_t colors[]{first.page, first.menu, first.card_pressed, first.line, first.button_line, first.ink, first.subtle,
+                            first.accent, first.on_accent, first.danger, first.good, first.caution, first.bad, first.target};
+    const auto ours = [&colors](lv_color_t color) {
+        return std::any_of(std::begin(colors), std::end(colors), [color](uint32_t own) { return lv_color_eq(color, lv_color_hex(own)); });
+    };
+    visit(f.ui->root(), [&](lv_obj_t* object) {
+        const auto* font = lv_obj_get_style_text_font(object, LV_PART_MAIN);
+        const bool found = ours(lv_obj_get_style_bg_color(object, LV_PART_MAIN)) || ours(lv_obj_get_style_text_color(object, LV_PART_MAIN)) ||
+                           ours(lv_obj_get_style_border_color(object, LV_PART_MAIN)) ||
+                           ours(lv_obj_get_style_image_recolor(object, LV_PART_MAIN)) ||
+                           font == first.small.font || font == first.body.font || font == first.strong.font || font == first.title.font;
+        if (found) throw std::runtime_error(page + " does not follow the theme: " + label_text(object));
+    });
+}
+
 // Opens a screen from Home, draws it and goes back.
 template<class T, class... Args>
 void visit_screen(Fixture& f, const std::string& name, Args&&... args)
 {
     f.ui->open<T>(std::forward<Args>(args)...);
     f.settle();
-    f.screenshot("all-" + name);
+    if (&theme() == themes().front()) f.screenshot("all-" + name);
+    check_theme(f, name);
     f.back();
-    if (!f.shows("FILAMENT")) throw std::runtime_error(name + " did not return home");
+    if (!f.shows("Choose a file")) throw std::runtime_error(name + " did not return home");
+}
+
+// A theme that has nothing in common with the first one.
+Theme other_theme()
+{
+    Theme other{};
+    other.name = "Other";
+    uint32_t color = 0x102030;
+    for (auto* role : {&other.page, &other.menu, &other.card, &other.card_pressed, &other.line, &other.track, &other.button,
+                       &other.button_pressed, &other.button_line, &other.button_line_disabled, &other.ink, &other.subtle, &other.disabled,
+                       &other.accent, &other.accent_pressed, &other.on_accent, &other.danger, &other.danger_pressed, &other.on_danger,
+                       &other.good, &other.caution, &other.bad, &other.target}) {
+        *role = color += 0x040302;
+    }
+    other.small = {&lv_font_montserrat_14, 14};
+    other.body = other.strong = {&lv_font_montserrat_16, 16};
+    other.title = other.large = other.huge = {&lv_font_montserrat_24, 24};
+    other.radius = 9;
+    other.patch_radius = 7;
+    return other;
 }
 }
 
@@ -1649,7 +1718,7 @@ TEST(the_filament_page_offers_spoolman_only_where_it_is)
         Fixture f;
         f.ui->open<FilamentScreen>();
         f.settle();
-        CHECK(f.shows("Loading Mode") && !f.shows("Spoolman"));
+        CHECK(f.shows("Load") && f.shows("Unload") && !f.shows("Spoolman"));
     }
     SpoolFixture f;
     f.ui->open<SpoolsScreen>();
@@ -1682,7 +1751,7 @@ TEST(a_tag_is_linked_from_the_list)
     CHECK_EQUAL(f.mock.scripts().back(), "SET_SPOOL_ID CHANNEL=2 SPOOL_ID=44");
     CHECK(f.ui->is_open<SpoolmanScreen>());
     f.screenshot("spools-overview");
-    CHECK(f.shows("188 g left") && f.shows("#27") && f.shows("Tap to link a spool"));
+    CHECK(f.shows("188 g") && f.shows("#27") && f.shows("Tap to link a spool"));
     f.back();
 }
 
@@ -1760,9 +1829,10 @@ TEST(long_lists_of_spools_have_pages)
     f.tap(LV_SYMBOL_RIGHT);
 }
 
-TEST(every_screen_can_be_opened_and_left)
+namespace {
+// Opens nearly every page there is.
+void visit_every_screen(Fixture& f)
 {
-    Fixture f;
     visit_screen<SettingsScreen>(f, "settings");
     visit_screen<AboutScreen>(f, "about");
     visit_screen<TimeoutScreen>(f, "timeout");
@@ -1808,6 +1878,46 @@ TEST(every_screen_can_be_opened_and_left)
     visit_screen<MessageScreen>(f, "message", DeviceMessage{9, "Low storage", 531, 0, 2});
     visit_screen<ColorScreen>(f, "colorscreen", 0x445566U, [](uint32_t) {});
 }
+}
+
+TEST(every_screen_can_be_opened_and_left)
+{
+    Fixture f;
+    visit_every_screen(f);
+}
+
+// Pages must not contain colors or fonts of their own, or a second theme would only change a part of them.
+TEST(every_screen_follows_the_theme)
+{
+    static const auto other = other_theme();
+    use_theme(other);
+    const struct Restore {
+        ~Restore() { use_theme(*themes().front()); }
+    } restore;
+    Fixture f;
+    visit_every_screen(f);
+}
+
+TEST(the_menu_leads_to_the_main_pages)
+{
+    Fixture f;
+    f.menu("Control");
+    CHECK(f.ui->is_open<ControlsScreen>());
+    f.menu("Filament");
+    CHECK(f.ui->is_open<FilamentScreen>() && !f.ui->is_open<ControlsScreen>());
+    f.menu("Settings");
+    f.tap("About");
+    // From a page further in, back to the start of the same part.
+    f.menu("Settings");
+    CHECK(f.ui->is_open<SettingsScreen>() && !f.ui->is_open<AboutScreen>());
+    f.menu("Files");
+    f.tap("Select");
+    f.settle();
+    CHECK(f.shows("0 selected"));
+    // A selection does not hold anybody up.
+    f.menu("Home");
+    CHECK(!f.ui->is_open<FilesScreen>() && f.shows("Ready to print"));
+}
 
 // Sets up LVGL, then runs the tests that match the argument.
 int main(int argc, char** argv)
@@ -1822,7 +1932,7 @@ int main(int argc, char** argv)
 
 namespace {
 // The list on the current page.
-lv_obj_t* page_list(Fixture& f) { return Widgets::find_scroll(f.ui->root()); }
+lv_obj_t* page_list(Fixture& f) { return Widgets::find_scroll(lv_obj_get_child(f.ui->root(), -1)); }
 }
 
 TEST(lists_keep_their_place)
@@ -1995,7 +2105,7 @@ TEST(a_file_that_was_sent_again_shows_its_new_picture)
     };
     CHECK_EQUAL(shown(), 0xff0000U);
     draw("0,0,255");
-    f.tap("Refresh");
+    f.tap(LV_SYMBOL_REFRESH);
     f.settle();
     CHECK_EQUAL(shown(), 0x0000ffU);
     fs::remove_all(root);

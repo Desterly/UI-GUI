@@ -39,8 +39,8 @@ void MessagesScreen::update()
         const auto title = !known.title.empty() ? known.title : !message.text.empty() ? message.text : "Code " + message.number();
         make_.row(list_, index++, title, [this, message] { ui_.open<MessageScreen>(message); });
     }
-    if (!index) make_.text(list_, state_.connected ? "No device messages" : "Waiting for printer", 12, 14, 418,
-                           &lv_font_montserrat_16, theme::subtle);
+    if (!index) make_.text(list_, state_.connected ? "No device messages" : "Waiting for printer", 12, 14, 340,
+                           theme().body, theme().subtle);
 }
 
 // The explanation, the code, and a link to help.
@@ -49,20 +49,20 @@ void MessageScreen::build()
     header("Device Assistant");
     const auto known = ui_.translator().explain(message_.number(), ui_.translator().current() == "zh-CN");
     const int width = known.help.empty() ? 448 : 300;
-    make_.text(root_, known.title.empty() ? "Printer message" : known.title, 16, 58, width, &lv_font_montserrat_18, theme::ink, 2);
-    make_.text(root_, known.text.empty() ? message_.text : known.text, 16, 106, width, &lv_font_montserrat_16, theme::subtle, 6);
+    make_.text(root_, known.title.empty() ? "Printer message" : known.title, 16, 58, width, theme().strong, theme().ink, 2);
+    make_.text(root_, known.text.empty() ? message_.text : known.text, 16, 106, width, theme().body, theme().subtle, 6);
     // The code names the problem in the documentation and to support.
-    make_.text(root_, "Error Code", 16, 232, 100, &lv_font_montserrat_14, theme::subtle);
-    make_.text(root_, message_.full_number(), 120, 232, 340, &lv_font_montserrat_14, theme::mint);
+    make_.text(root_, "Error Code", 16, 232, 100, theme().small, theme().subtle);
+    make_.text(root_, message_.full_number(), 120, 232, 340, theme().small, theme().accent);
     if (!known.help.empty()) {
         make_.qr_code(root_, known.help, 340, 62, 118);
-        make_.text(root_, "Scan for help", 330, 198, 140, &lv_font_montserrat_14, theme::subtle);
+        make_.text(root_, "Scan for help", 330, 198, 140, theme().small, theme().subtle);
     }
-    make_.button(root_, "Clear", 14, 263, 143, 43, [this] {
+    make_.button(root_, "Clear", 14, 261, 144, 48, [this] {
         if (printer_.clear_message(message_)) ui_.back();
         else report(false);
     });
-    if (auto fix = remedy(ui_, message_)) make_.button(root_, "Troubleshoot", 322, 263, 144, 43, std::move(fix), true);
+    if (auto fix = remedy(ui_, message_)) make_.button(root_, "Troubleshoot", 322, 261, 144, 48, std::move(fix), true);
 }
 
 // Goes by the part of the printer that reported the problem.
@@ -104,19 +104,19 @@ void MaintenanceScreen::build()
     header("Maintenance");
     auto* list = make_.scroll(root_, 57, 213);
     make_.row(list, 0, "Usage Statistics", [this] { ui_.open<UsageScreen>(); });
-    make_.row(list, 1, "Toolhead Info", [this] { ui_.open<ControlsScreen>(ControlsScreen::Tab::toolheads); });
+    make_.row(list, 1, "Toolhead Info", [this] { ui_.restart_at<ControlsScreen>(ControlsScreen::Tab::toolheads); });
     make_.row(list, 2, "Filament Feeder", [this] { ui_.open<FeederServiceScreen>(); });
     make_.row(list, 3, "Manual Leveling", [this] { ui_.open<ScrewsScreen>(); });
     values_[0] = make_.value_row(list, 4, "Advanced Mode", [this] { toggle_advanced(); });
     values_[1] = make_.value_row(list, 5, "Maintenance Mode", [this] { toggle_maintenance(); });
     values_[2] = make_.value_row(list, 6, "Root Access", [this] { toggle_root(); });
-    notice(280, 14, 452, 2);
+    notice(276, 14, 0, 2);
 }
 
 // Shows the real state of the switches, which can also change elsewhere.
 void MaintenanceScreen::update()
 {
-    make_.set(values_[1], on_off(state_.maintenance_mode));
+    make_.set_switch(values_[1], state_.maintenance_mode);
     auto* system = ui_.system();
     if (!system) return;
     const auto status = system->snapshot();
@@ -130,8 +130,8 @@ void MaintenanceScreen::update()
         ssh_checked_ = now;
         ssh_ = system->ssh_running();
     }
-    make_.set(values_[0], on_off(system->advanced()));
-    make_.set(values_[2], on_off(ssh_));
+    make_.set_switch(values_[0], system->advanced());
+    make_.set_switch(values_[2], ssh_);
 }
 
 // Moonraker restarts, so the printer has to be idle.
@@ -224,8 +224,8 @@ FirmwareScreen::FirmwareScreen(Ui& ui) : Screen(ui), seen_(ui.indicators().updat
 void FirmwareScreen::build()
 {
     header("Firmware Version");
-    version_ = make_.text(root_, "", 16, 58, 446, &lv_font_montserrat_18, theme::ink);
-    status_ = make_.text(root_, "", 16, 90, 446, &lv_font_montserrat_16, theme::subtle, 3);
+    version_ = make_.text(root_, "", 16, 58, 446, theme().strong, theme().ink);
+    status_ = make_.text(root_, "", 16, 90, 446, theme().body, theme().subtle, 3);
     meter_ = make_.meter(root_, 16, 168, 446, 8);
     notice(190, 14, 452, 3);
     local_ = make_.button(root_, "Local Update", 298, 263, 168, 43, [this] {
@@ -259,7 +259,7 @@ void FirmwareScreen::update()
     const bool active = installing();
     make_.set(status_, active ? "Installing. Keep the printer on. " + (progress.state == "upgrading" ? std::to_string(progress.percent) + "%" : "")
                               : "To update, put a firmware file in the top directory of a USB drive and choose Local Update.");
-    Widgets::set_text_color(status_, active ? theme::mint : theme::subtle);
+    Widgets::set_text_color(status_, active ? theme().accent : theme().subtle);
     Widgets::show(meter_, active);
     Widgets::set_meter(meter_, progress.percent);
     Widgets::enable(local_, !active && state_.idle());
@@ -281,25 +281,26 @@ void UsageScreen::build()
 {
     header("Usage Statistics");
     auto* list = make_.scroll(root_, 57, 214);
+    const int width = make_.entry_width(list);
     int index = 0;
-    const auto line = [this, list, &index](const std::string& title) {
-        auto* row = make_.panel(list, 0, index++ * 34, 447, 30);
-        make_.text(row, title, 12, 7, 250, &lv_font_montserrat_14, theme::subtle);
-        auto* value = make_.text(row, "", 262, 6, 173, &lv_font_montserrat_16, theme::ink);
-        lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
+    const auto line = [this, list, width, &index](const std::string& title) {
+        auto* row = make_.panel(list, 0, index++ * 34, width, 30);
+        make_.text(row, title, 12, 6, 190, theme().small, theme().subtle);
+        auto* value = make_.text(row, "", width - 162, 5, 150, theme().body, theme().ink);
+        Widgets::align_right(value);
         return value;
     };
     jobs_ = line("Print jobs");
     time_ = line("Total Print Time");
     for (int tool = 0; tool < tool_count; ++tool) pickups_[tool] = line(tool_title(tool) + " pickups");
-    make_.text(list, "Lubrication", 12, index * 34 + 14, 200, &lv_font_montserrat_14, theme::subtle);
-    lubrication_ = make_.text(list, "", 12, index * 34 + 34, 260, &lv_font_montserrat_16, theme::ink);
-    make_.button(list, "Lubricate", 286, index * 34 + 13, 161, 40, [this] { open_toolhead_guide(ui_); });
+    make_.text(list, "Lubrication", 12, index * 34 + 14, 200, theme().small, theme().subtle);
+    lubrication_ = make_.text(list, "", 12, index * 34 + 32, 196, theme().body, theme().ink);
+    make_.button(list, "Lubricate", width - 154, index * 34 + 12, 154, 42, [this] { open_toolhead_guide(ui_); });
     const int filter_top = index * 34 + 65;
-    make_.text(list, "Filter working time", 12, filter_top + 1, 250, &lv_font_montserrat_14, theme::subtle);
-    filter_ = make_.text(list, "", 12, filter_top + 21, 260, &lv_font_montserrat_16, theme::ink);
-    make_.button(list, "Replace Filter", 286, filter_top, 161, 40, [this] { open_filter_guide(ui_); });
-    notice(281, 14, 452, 2);
+    make_.text(list, "Filter working time", 12, filter_top + 1, 196, theme().small, theme().subtle);
+    filter_ = make_.text(list, "", 12, filter_top + 19, 196, theme().body, theme().ink);
+    make_.button(list, "Replace Filter", width - 154, filter_top, 154, 42, [this] { open_filter_guide(ui_); });
+    notice(276, 14, 0, 2);
 }
 
 // Works out from the counters whether the toolheads need grease.
@@ -324,7 +325,7 @@ void UsageScreen::update()
     }
     const bool due = total >= total_limit || most >= tool_limit;
     make_.set(lubrication_, !known ? "--" : due ? "Due now" : std::to_string(total) + " pickups since");
-    Widgets::set_text_color(lubrication_, due ? theme::amber : theme::ink);
+    Widgets::set_text_color(lubrication_, due ? theme().caution : theme().ink);
     make_.set(filter_, state_.filter_seconds ? duration(*state_.filter_seconds) : "Top cover not connected");
 }
 
@@ -335,9 +336,9 @@ StorageScreen::StorageScreen(Ui& ui) : Screen(ui) { printer_.query(Query::capaci
 void StorageScreen::build()
 {
     header("Storage Capacity");
-    capacity_ = make_.text(root_, "", 16, 75, 446, &lv_font_montserrat_24, theme::ink, 2);
-    make_.button(root_, "Browse local files", 14, 143, 221, 46, [this] { ui_.open<FilesScreen>(); });
-    notice(276, 14, 452, 2);
+    capacity_ = make_.text(root_, "", 14, 72, 376, theme().title, theme().ink, 2);
+    make_.button(root_, "Browse local files", 14, 146, 220, 54, [this] { ui_.restart_at<FilesScreen>(); });
+    notice(276, 14, 0, 2);
 }
 
 // Shows the answer when it is there.

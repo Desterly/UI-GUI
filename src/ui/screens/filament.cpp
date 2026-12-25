@@ -54,27 +54,28 @@ bool needs_profile(const FilamentState& filament)
 }
 
 // Used by the filament page and by the setup of a print.
-void FilamentCards::build(Ui& ui, lv_obj_t* parent, int top)
+void FilamentCards::build(Ui& ui, lv_obj_t* parent, int top, int height)
 {
     const auto& make = ui.widgets();
+    const int width = (make.width_of(parent) - 36) / 2;
     for (int tool = 0; tool < tool_count; ++tool) {
         auto& view = cards_[tool];
-        auto* card = make.panel(parent, 14 + tool % 2 * 230, top + tool / 2 * 88, 222, 81);
-        Widgets::on_click(card, [&ui, tool] {
+        auto* card = make.tile(parent, 14 + tool % 2 * (width + 8), top + tool / 2 * (height + 6), width, height, [&ui, tool] {
             const auto& state = ui.state();
             // SpoolLink sets the profile of a spool, so that is not for editing here.
             if (state.spoolman.can_link() && state.filament[tool].spool > 0) ui.open<SpoolScreen>(state.filament[tool].spool, tool);
             else if (needs_spool(state, tool)) ui.open<SpoolsScreen>(tool);
             else ui.open<ProfileScreen>(tool);
         });
-        view.swatch = make.panel(card, 10, 11, 30, 59);
-        lv_obj_remove_flag(view.swatch, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_style_radius(view.swatch, 8, 0);
-        make.text(card, tool_title(tool), 51, 9, 100, &lv_font_montserrat_14, theme::subtle);
-        view.temperature = make.text(card, "", 152, 9, 60, &lv_font_montserrat_14, theme::subtle);
-        lv_obj_set_style_text_align(view.temperature, LV_TEXT_ALIGN_RIGHT, 0);
-        view.material = make.text(card, "", 51, 30, 160, &lv_font_montserrat_18, theme::ink);
-        view.vendor = make.text(card, "", 51, 55, 160, &lv_font_montserrat_14, theme::subtle);
+        view.swatch = make.patch(card, 8, 8, 20, height - 16, theme().track);
+        // Four lines, spread over the height of the card.
+        const auto line = [height](int number) { return 4 + (height - 8) * number / 4; };
+        make.text(card, tool_title(tool), 38, line(0), 90, theme().small, theme().subtle);
+        view.temperature = make.text(card, "", width - 56, line(0), 48, theme().small, theme().subtle);
+        Widgets::align_right(view.temperature);
+        view.material = make.text(card, "", 38, line(1) - 1, width - 44, theme().strong, theme().ink);
+        view.vendor = make.text(card, "", 38, line(2) + 1, width - 44, theme().small, theme().subtle);
+        view.detail = make.text(card, "", 38, line(3), width - 44, theme().small, theme().subtle);
     }
 }
 
@@ -87,19 +88,20 @@ void FilamentCards::update(const Widgets& make, const PrinterState& state)
         const bool known = !slot.material.empty() && slot.material != "NONE";
         make.set(view.material, slot.loaded == false ? "No Filament" : known ? filament_name(slot) : slot.loaded ? "Unknown" : "--");
         const auto* spool = slot.loaded != false && slot.spool > 0 ? state.spoolman.find(slot.spool) : nullptr;
+        make.set(view.vendor, slot.loaded == false || !known || slot.vendor == "NONE" ? "" : slot.vendor);
         if (needs_spool(state, tool)) {
             make.set(view.material, "Unknown tag");
-            make.set(view.vendor, "Tap to link");
-            Widgets::set_text_color(view.vendor, theme::amber);
+            make.set(view.detail, "Tap to link");
+            Widgets::set_text_color(view.detail, theme().caution);
         } else if (spool && spool->grams) {
-            make.set(view.vendor, weight_left(*spool));
-            Widgets::set_text_color(view.vendor, weight_color(*spool));
+            make.set(view.detail, weight_left(*spool));
+            Widgets::set_text_color(view.detail, weight_color(*spool));
         } else {
-            make.set(view.vendor, needs_profile(slot) ? "Tap to edit" : slot.loaded == false || !known || slot.vendor == "NONE" ? "" : slot.vendor);
-            Widgets::set_text_color(view.vendor, needs_profile(slot) ? theme::amber : theme::subtle);
+            make.set(view.detail, needs_profile(slot) ? "Tap to edit" : "");
+            Widgets::set_text_color(view.detail, theme().caution);
         }
         make.set(view.temperature, reading(state.tools[tool].temperature, "°C"));
-        Widgets::set_background(view.swatch, slot.loaded != false && known && slot.color ? *slot.color : theme::border);
+        Widgets::set_background(view.swatch, slot.loaded != false && known && slot.color ? *slot.color : theme().track);
     }
 }
 
@@ -112,21 +114,17 @@ FilamentScreen::FilamentScreen(Ui& ui) : Screen(ui)
 // The cards, and the way to loading and unloading.
 void FilamentScreen::build()
 {
-    header("Filament");
-    cards_.build(ui_, root_, 57);
+    cards_.build(ui_, root_, 10, 98);
+    notice(217);
     spoolman_ = state_.spoolman.available;
-    if (spoolman_) {
-        make_.button(root_, "Load", 14, 237, 145, 45, [this] { ui_.open<FeederScreen>(false); }, true);
-        make_.button(root_, "Unload", 167, 237, 145, 45, [this] { ui_.open<FeederScreen>(true); });
-        make_.button(root_, "Spoolman", 320, 237, 146, 45, [this] {
-            if (state_.spoolman.can_link()) ui_.open<SpoolmanScreen>();
-            else ui_.open<SpoolsScreen>();
-        });
-    } else {
-        make_.button(root_, "Loading Mode", 14, 237, 220, 45, [this] { ui_.open<FeederScreen>(false); }, true);
-        make_.button(root_, "Unloading Mode", 244, 237, 222, 45, [this] { ui_.open<FeederScreen>(true); });
-    }
-    notice(292);
+    const int width = spoolman_ ? 120 : 184;
+    make_.button(root_, "Load", 14, 240, width, 68, [this] { ui_.open<FeederScreen>(false); }, true);
+    make_.button(root_, "Unload", 22 + width, 240, width, 68, [this] { ui_.open<FeederScreen>(true); });
+    if (!spoolman_) return;
+    make_.button(root_, "Spoolman", 270, 240, 120, 68, [this] {
+        if (state_.spoolman.can_link()) ui_.open<SpoolmanScreen>();
+        else ui_.open<SpoolsScreen>();
+    });
 }
 
 // The button follows Moonraker, which can be set up while the page is open.
@@ -153,7 +151,7 @@ void ProfileScreen::build()
 {
     header("Filament Details");
     const auto field = [this](const char* title, const std::string& value, int left, Click choose) {
-        make_.text(root_, title, left + 3, 56, 140, &lv_font_montserrat_14, theme::subtle);
+        make_.text(root_, title, left + 3, 56, 140, theme().small, theme().subtle);
         make_.button(root_, value, left, 75, 144, 41, std::move(choose));
     };
     const auto none = [](const std::string& text) { return text.empty() || text == "NONE"; };
@@ -161,7 +159,7 @@ void ProfileScreen::build()
     field("Brand", none(profile_.vendor) ? "--" : profile_.vendor, 14, [this] { choose_vendor(); });
     field("Type", profile_.material, 168, [this] { choose_material(); });
     field("Variant", plain ? "Standard" : profile_.subtype, 322, [this] { choose_subtype(); });
-    make_.text(root_, tool_title(tool_), 17, 125, 150, &lv_font_montserrat_14, theme::subtle);
+    make_.text(root_, tool_title(tool_), 17, 125, 150, theme().small, theme().subtle);
     for (int index = 0; index < static_cast<int>(std::size(palette)); ++index) {
         const uint32_t color = palette[index];
         const bool chosen = profile_.color == color;
@@ -170,12 +168,10 @@ void ProfileScreen::build()
             ui_.rebuild();
         });
         Widgets::set_background(swatch, color);
-        const bool bright = (color >> 16 & 255) * 299 + (color >> 8 & 255) * 587 + (color & 255) * 114 >= 145000;
-        Widgets::set_text_color(swatch, bright ? theme::background : theme::ink);
+        Widgets::set_text_color(swatch, readable_on(color));
     }
     notice(238, 14, 452, 1);
-    auto* sample = make_.panel(root_, 14, 265, 43, 43);
-    Widgets::set_background(sample, profile_.color);
+    make_.patch(root_, 14, 265, 43, 43, profile_.color);
     make_.button(root_, "Other color", 67, 265, 180, 43, [this] {
         ui_.open<ColorScreen>(profile_.color, [this](uint32_t color) { profile_.color = color; });
     });
@@ -265,14 +261,14 @@ std::string ProfileScreen::hint() const
 void ColorScreen::build()
 {
     header("Color", false);
-    sample_ = make_.panel(root_, 14, 62, 110, 150);
-    code_ = make_.text(root_, "", 14, 222, 110, &lv_font_montserrat_16, theme::ink);
-    lv_obj_set_style_text_align(code_, LV_TEXT_ALIGN_CENTER, 0);
+    sample_ = make_.patch(root_, 14, 62, 110, 150, color_);
+    code_ = make_.text(root_, "", 14, 222, 110, theme().body, theme().ink);
+    Widgets::align_center(code_);
     constexpr const char* names[]{"Red", "Green", "Blue"};
     for (int channel = 0; channel < 3; ++channel) {
         const int shift = 16 - 8 * channel;
         const int top = 64 + channel * 58;
-        make_.text(root_, names[channel], 146, top, 200, &lv_font_montserrat_14, theme::subtle);
+        make_.text(root_, names[channel], 146, top, 200, theme().small, theme().subtle);
         make_.slider(root_, 154, top + 28, 296, 0, 255, static_cast<int>(color_ >> shift & 255), [this, shift](int value) {
             color_ = (color_ & ~(255u << shift)) | static_cast<uint32_t>(value) << shift;
             show();
@@ -299,16 +295,15 @@ void FeederScreen::build()
 {
     header(unload_ ? "Unloading Mode" : "Loading Mode");
     make_.text(root_, unload_ ? "Select the toolheads to unload." : "Insert the filament, then select the toolheads to load.",
-               14, 56, 452, &lv_font_montserrat_14, theme::subtle);
+               14, 56, 452, theme().small, theme().subtle);
     for (int tool = 0; tool < tool_count; ++tool) {
-        auto* item = make_.button(root_, "", 14 + tool % 2 * 230, 80 + tool / 2 * 75, 222, 68, [this, tool] {
+        auto* item = make_.tile(root_, 14 + tool % 2 * 230, 80 + tool / 2 * 75, 222, 68, [this, tool] {
             chosen_[tool] = !chosen_[tool];
             ui_.rebuild();
-        });
-        if (chosen_[tool]) lv_obj_set_style_border_color(item, lv_color_hex(theme::mint), 0);
-        make_.text(item, tool_title(tool), 12, 10, 170, &lv_font_montserrat_16, theme::ink);
-        details_[tool] = make_.text(item, "", 12, 35, 200, &lv_font_montserrat_14, theme::subtle);
-        if (chosen_[tool]) make_.text(item, LV_SYMBOL_OK, 192, 11, 24, &lv_font_montserrat_16, theme::mint);
+        }, chosen_[tool]);
+        make_.text(item, tool_title(tool), 12, 10, 170, theme().body, theme().ink);
+        details_[tool] = make_.text(item, "", 12, 35, 200, theme().small, theme().subtle);
+        if (chosen_[tool]) make_.text(item, LV_SYMBOL_OK, 192, 11, 24, theme().body, theme().accent);
     }
     if (!unload_) {
         make_.button(root_, "Manual Loading", 14, 236, 223, 45, [this] {
@@ -364,16 +359,16 @@ void FeederScreen::update()
 void FeedingScreen::build()
 {
     header(state_.feeding.unload ? "Unloading" : "Loading");
-    headline_ = make_.text(root_, "", 14, 58, 410, &lv_font_montserrat_24, theme::ink);
+    headline_ = make_.text(root_, "", 14, 58, 410, theme().title, theme().ink);
     int row = 0;
     steps_ = {};
     for (const int tool : state_.feeding.tools) {
-        make_.text(root_, tool_title(tool), 14, 97 + row * 23, 130, &lv_font_montserrat_16, theme::subtle);
-        steps_[row] = make_.text(root_, "", 150, 97 + row * 23, 316, &lv_font_montserrat_16, theme::ink);
+        make_.text(root_, tool_title(tool), 14, 97 + row * 23, 130, theme().body, theme().subtle);
+        steps_[row] = make_.text(root_, "", 150, 97 + row * 23, 316, theme().body, theme().ink);
         ++row;
     }
     picture_ = ui_.picture(root_, "gif/pull_filament.gif", 262, 95, 204, 96);
-    advice_ = make_.text(root_, "", 14, 195, 452, &lv_font_montserrat_16, theme::amber, 3);
+    advice_ = make_.text(root_, "", 14, 195, 452, theme().body, theme().caution, 3);
     stop_ = make_.button(root_, "Stop", 14, 263, 221, 43, [this] { report(printer_.cancel_feeder()); });
     primary_ = make_.button(root_, "", 245, 263, 221, 43, [this] { primary_action(); }, true);
 }
@@ -414,7 +409,7 @@ void FeedingScreen::update()
         make_.set(steps_[row], row < job.current ? "Done" : !current ? "Waiting" : waiting ? "Hot" :
                                job.state == State::failed ? "Failed" : job.state == State::stopped ? "Stopped" :
                                step.empty() ? "Working" : step);
-        Widgets::set_text_color(steps_[row], row < job.current ? theme::mint : current ? theme::ink : theme::disabled);
+        Widgets::set_text_color(steps_[row], row < job.current ? theme().good : current ? theme().ink : theme().disabled);
     }
     make_.set(advice_, advice());
     if (picture_) Widgets::show(picture_, waiting);
@@ -501,8 +496,8 @@ void ManualLoadScreen::build()
             ui_.rebuild();
         }, tool_ == tool);
     }
-    title_ = make_.text(root_, "", 14, 110, 410, &lv_font_montserrat_24, theme::ink);
-    text_ = make_.text(root_, "", 14, 148, 452, &lv_font_montserrat_16, theme::subtle, 3);
+    title_ = make_.text(root_, "", 14, 110, 410, theme().title, theme().ink);
+    text_ = make_.text(root_, "", 14, 148, 452, theme().body, theme().subtle, 3);
     secondary_ = make_.button(root_, "", 14, 218, 221, 43, [this] { run(stage().secondary_action); });
     primary_ = make_.button(root_, "", 245, 218, 221, 43, [this] { run(stage().primary_action); }, true);
     notice(274, 14, 452, 2);
@@ -552,19 +547,19 @@ void FeederServiceScreen::build()
 {
     header("Filament Feeder");
     for (int tool = 0; tool < tool_count; ++tool) {
-        auto* card = make_.panel(root_, 14, 56 + tool * 53, 452, 48);
-        make_.text(card, tool_title(tool), 12, 5, 120, &lv_font_montserrat_16, theme::ink);
-        status_[tool] = make_.text(card, "", 12, 26, 170, &lv_font_montserrat_14, theme::subtle);
-        automatic_[tool] = make_.button(card, "", 186, 6, 148, 36, [this, tool] {
+        auto* card = make_.panel(root_, 14, 56 + tool * 53, 376, 48);
+        make_.text(card, tool_title(tool), 10, 3, 120, theme().strong, theme().ink);
+        status_[tool] = make_.text(card, "", 10, 26, 122, theme().small, theme().subtle);
+        automatic_[tool] = make_.button(card, "", 136, 5, 134, 38, [this, tool] {
             const auto on = state_.feeders[tool].automatic;
             report(on && printer_.auto_loading(tool, !*on));
         });
-        release_[tool] = make_.button(card, "Release", 342, 6, 102, 36, [this, tool] {
+        release_[tool] = make_.button(card, "Release", 276, 5, 94, 38, [this, tool] {
             dialogs_.confirm("Release the feeder?", "Its drive returns to the neutral position. Use this when support asks for it.", "Release",
                              [this, tool] { report(printer_.release_feeder(tool)); });
         });
     }
-    notice(278, 14, 452, 2);
+    notice(271, 14, 0, 2);
 }
 
 // Shows what each feeder is doing, or its error.

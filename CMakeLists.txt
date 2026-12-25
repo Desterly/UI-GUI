@@ -51,6 +51,7 @@ file(READ "${lvgl_SOURCE_DIR}/LICENCE.txt" LVGL_LICENSE)
 file(READ "${jsonc_SOURCE_DIR}/COPYING" JSONC_LICENSE)
 file(READ "${paho_SOURCE_DIR}/edl-v10" PAHO_LICENSE)
 file(READ src/ui/icons/LICENSE ICONS_LICENSE)
+file(READ src/ui/fonts/LICENSE FONTS_LICENSE)
 configure_file(config/notices.hpp.in generated/notices.hpp @ONLY)
 
 # Everything except main() is a library, so that the tests link the same code.
@@ -76,27 +77,38 @@ add_library(u1-gui-core STATIC
     src/printer/status.cpp
     src/ui/alerts.cpp
     src/ui/dialogs.cpp
+    src/ui/dials.cpp
+    src/ui/glyphs.cpp
+    src/ui/menu.cpp
     src/ui/preview_loader.cpp
     src/ui/print_draft.cpp
     src/ui/screen.cpp
     src/ui/settings_store.cpp
     src/ui/sleeper.cpp
+    src/ui/theme.cpp
     src/ui/thumbnail.cpp
     src/ui/translator.cpp
     src/ui/ui.cpp
     src/ui/widgets.cpp
+    src/ui/fonts/gauges_body.c
+    src/ui/fonts/gauges_huge.c
+    src/ui/fonts/gauges_large.c
+    src/ui/fonts/gauges_small.c
+    src/ui/fonts/gauges_strong.c
+    src/ui/fonts/gauges_title.c
+    src/ui/themes/gauges.cpp
     src/ui/screens/calibration.cpp
     src/ui/screens/controls.cpp
     src/ui/screens/device.cpp
     src/ui/screens/filament.cpp
     src/ui/screens/files.cpp
-    src/ui/screens/glyphs.cpp
     src/ui/screens/home.cpp
     src/ui/screens/job.cpp
     src/ui/screens/network.cpp
     src/ui/screens/service.cpp
     src/ui/screens/settings.cpp
     src/ui/screens/spools.cpp
+    src/ui/screens/status.cpp
     src/ui/screens/timelapse.cpp
     src/util/file.cpp
     src/util/process.cpp)

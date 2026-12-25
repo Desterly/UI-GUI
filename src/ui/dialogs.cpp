@@ -11,7 +11,7 @@ lv_obj_t* Dialogs::open(lv_opa_t opacity)
 {
     if (layer_) return nullptr;
     layer_ = make_.panel(root_, 0, 0, 480, 320);
-    Widgets::set_background(layer_, theme::background);
+    Widgets::set_background(layer_, theme().page);
     lv_obj_set_style_bg_opa(layer_, opacity, 0);
     lv_obj_set_style_radius(layer_, 0, 0);
     lv_obj_add_flag(layer_, LV_OBJ_FLAG_CLICKABLE);
@@ -39,7 +39,9 @@ lv_obj_t* Dialogs::card(const std::string& title, int top, int height)
     auto* layer = open();
     if (!layer) return nullptr;
     auto* dialog = make_.panel(layer, 24, top, 432, height);
-    make_.heading(dialog, title, 15, 13, 398);
+    lv_obj_set_style_border_width(dialog, 1, 0);
+    lv_obj_set_style_border_color(dialog, lv_color_hex(theme().line), 0);
+    make_.heading(dialog, title, 15, 12, 398);
     return dialog;
 }
 
@@ -48,7 +50,7 @@ void Dialogs::inform(const std::string& title, const std::string& message)
 {
     auto* dialog = card(title, 40, 240);
     if (!dialog) return;
-    make_.text(dialog, message, 15, 54, 398, &lv_font_montserrat_16, theme::subtle, 6);
+    make_.text(dialog, message, 15, 54, 398, theme().body, theme().subtle, 6);
     make_.button(dialog, "Got it", 14, 184, 404, 43, [this] { close(); }, true);
 }
 
@@ -65,7 +67,7 @@ void Dialogs::ask(const std::string& title, const std::string& message, const st
 {
     auto* dialog = card(title, 50, 220);
     if (!dialog) return;
-    make_.text(dialog, message, 15, 54, 398, &lv_font_montserrat_16, theme::subtle, 5);
+    make_.text(dialog, message, 15, 54, 398, theme().body, theme().subtle, 5);
     make_.button(dialog, no_label, 14, 164, 193, 43, [this, no = std::move(no)] {
         close();
         no();
@@ -98,9 +100,9 @@ void Dialogs::number(const std::string& title, Range range, std::function<void(i
         bool typing = false;
     };
     const auto entry = std::make_shared<Entry>(Entry{std::clamp(range.value, range.low, range.high)});
-    auto* readout = make_.text(dialog, "", 14, 60, 190, &lv_font_montserrat_24, theme::mint);
+    auto* readout = make_.text(dialog, "", 14, 60, 190, theme().title, theme().accent);
     const auto limits = std::to_string(range.low) + " - " + std::to_string(range.high) + range.unit;
-    auto* limit = make_.text(dialog, limits, 14, 90, 190, &lv_font_montserrat_14, theme::subtle);
+    auto* limit = make_.text(dialog, limits, 14, 90, 190, theme().small, theme().subtle);
     auto* accept = make_.button(dialog, "Apply", 219, 236, 199, 43, [this, entry, apply = std::move(apply)] {
         close();
         apply(entry->value);
@@ -108,7 +110,7 @@ void Dialogs::number(const std::string& title, Range range, std::function<void(i
     const auto show = [this, entry, readout, limit, accept, range] {
         make_.set(readout, std::to_string(entry->value) + range.unit);
         const bool valid = entry->value >= range.low && entry->value <= range.high;
-        Widgets::set_text_color(limit, valid ? theme::subtle : theme::amber);
+        Widgets::set_text_color(limit, valid ? theme().subtle : theme().caution);
         Widgets::enable(accept, valid);
     };
     show();
@@ -146,7 +148,7 @@ void Dialogs::slide(const std::string& title, Range range, std::function<void(in
     auto* dialog = card(title, 40, 240);
     if (!dialog) return;
     const auto value = std::make_shared<int>(std::clamp(range.value, range.low, range.high));
-    auto* readout = make_.text(dialog, "", 123, 56, 187, &lv_font_montserrat_24, theme::mint);
+    auto* readout = make_.text(dialog, "", 123, 56, 187, theme().title, theme().accent);
     lv_obj_set_style_text_align(readout, LV_TEXT_ALIGN_CENTER, 0);
     auto* slider = make_.slider(dialog, 30, 104, 372, range.low, range.high, *value, [this, value, readout, range](int moved) {
         // The ends stay reachable when the range is not a multiple of the step.
@@ -181,23 +183,18 @@ void Dialogs::choose(const std::string& title, std::vector<Choice> choices)
 {
     auto* dialog = card(title, 20, 280);
     if (!dialog) return;
-    auto* list = make_.scroll(dialog, 52, 170);
-    lv_obj_set_width(list, make_.x(408));
+    auto* list = make_.scroll(dialog, 52, 170, 14, 408);
+    const int width = make_.entry_width(list);
     int index = 0;
     for (auto& choice : choices) {
-        auto* item = make_.button(list, "", 0, index++ * 46, 401, 41, [this, pick = std::move(choice.pick)] {
+        auto* item = make_.button(list, "", 0, index++ * 46, width, 41, [this, pick = std::move(choice.pick)] {
             close();
             pick();
         });
-        if (choice.color) {
-            auto* swatch = make_.panel(item, 10, 9, 23, 23);
-            lv_obj_remove_flag(swatch, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_set_style_radius(swatch, 6, 0);
-            Widgets::set_background(swatch, *choice.color);
-        }
-        make_.text(item, choice.title, choice.color ? 44 : 12, 11, choice.color ? 316 : 348, &lv_font_montserrat_16,
-                   choice.selected ? theme::mint : theme::ink);
-        if (choice.selected) make_.text(item, LV_SYMBOL_OK, 370, 12, 24, &lv_font_montserrat_14, theme::mint);
+        if (choice.color) make_.patch(item, 10, 9, 23, 23, *choice.color);
+        make_.text(item, choice.title, choice.color ? 44 : 12, 11, choice.color ? 316 : 348, theme().body,
+                   choice.selected ? theme().accent : theme().ink);
+        if (choice.selected) make_.text(item, LV_SYMBOL_OK, 370, 12, 24, theme().small, theme().accent);
     }
     make_.button(dialog, "Cancel", 14, 228, 404, 40, [this] { close(); });
 }

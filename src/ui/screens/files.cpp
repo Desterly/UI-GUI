@@ -16,7 +16,7 @@
 namespace {
 // LVGL lays out every row, so a very long list would slow the whole interface.
 constexpr int page_size = 50;
-constexpr int row_pitch = 49;
+constexpr int row_pitch = 50;
 
 // In KB or MB.
 std::string size_text(long long bytes)
@@ -38,29 +38,28 @@ FilesScreen::FilesScreen(Ui& ui, bool usb) : Screen(ui), usb_(usb)
 // The buttons at the top depend on whether files are being selected.
 void FilesScreen::build()
 {
-    header("Files");
     previous_ = following_ = page_label_ = remove_ = export_ = nullptr;
     if (choosing_) {
-        remove_ = make_.button(root_, "Delete", 14, 55, 142, 40, [this] { remove_chosen(); });
-        export_ = make_.button(root_, "Export to USB", 166, 55, 142, 40, [this] { export_chosen(); });
-        make_.button(root_, "Done", 318, 55, 148, 40, [this] { set_choosing(false); }, true);
+        remove_ = make_.button(root_, "Delete", 14, 10, 100, 42, [this] { remove_chosen(); });
+        export_ = make_.button(root_, "Export to USB", 122, 10, 146, 42, [this] { export_chosen(); });
+        make_.button(root_, "Done", 276, 10, 114, 42, [this] { set_choosing(false); }, true);
     } else {
-        make_.button(root_, "Local", 14, 55, 106, 40, [this] { select(false); }, !usb_);
-        make_.button(root_, "USB", 129, 55, 106, 40, [this] { select(true); }, usb_);
-        make_.button(root_, "Refresh", 244, 55, 106, 40, [this] { printer_.query(Query::files); });
-        auto* pick = make_.button(root_, "Select", 359, 55, 107, 40, [this] { set_choosing(true); });
+        make_.button(root_, "Local", 14, 10, 86, 42, [this] { select(false); }, !usb_);
+        make_.button(root_, "USB", 108, 10, 86, 42, [this] { select(true); }, usb_);
+        make_.button(root_, LV_SYMBOL_REFRESH, 242, 10, 52, 42, [this] { printer_.query(Query::files); });
+        auto* pick = make_.button(root_, "Select", 302, 10, 88, 42, [this] { set_choosing(true); });
         Widgets::enable(pick, !usb_);
     }
-    list_ = make_.scroll(root_, 103, 176);
-    notice(290, 14, 270);
-    previous_ = make_.button(root_, LV_SYMBOL_LEFT, 296, 283, 46, 32, [this] { turn_page(-1); });
-    page_label_ = make_.text(root_, "", 345, 291, 72, &lv_font_montserrat_14, theme::subtle);
-    lv_obj_set_style_text_align(page_label_, LV_TEXT_ALIGN_CENTER, 0);
-    following_ = make_.button(root_, LV_SYMBOL_RIGHT, 420, 283, 46, 32, [this] { turn_page(1); });
+    list_ = make_.scroll(root_, 60, 200);
+    notice(279, 14, 226);
+    previous_ = make_.button(root_, LV_SYMBOL_LEFT, 250, 267, 44, 42, [this] { turn_page(-1); });
+    page_label_ = make_.text(root_, "", 294, 279, 52, theme().small, theme().subtle);
+    Widgets::align_center(page_label_);
+    following_ = make_.button(root_, LV_SYMBOL_RIGHT, 346, 267, 44, 42, [this] { turn_page(1); });
     shown_.clear();
 }
 
-// The progress of a copy, or how many files are selected.
+// The progress of a copy, how many files are selected, or how many there are.
 std::string FilesScreen::hint() const
 {
     if (ui_.storage()) {
@@ -69,10 +68,13 @@ std::string FilesScreen::hint() const
             return "Exporting " + std::to_string(storage.done + 1) + " of " + std::to_string(storage.total) + "...";
         }
     }
-    return choosing_ ? std::to_string(chosen_.size()) + " selected" : "";
+    if (choosing_) return std::to_string(chosen_.size()) + " selected";
+    const auto count = std::count_if(state_.files.begin(), state_.files.end(),
+                                     [this](const FileEntry& file) { return is_on_usb(file.path) == usb_; });
+    return count ? std::to_string(count) + (count == 1 ? " file" : " files") : "";
 }
 
-// Back ends the selection first.
+// Leaving ends the selection first.
 bool FilesScreen::leave()
 {
     if (!choosing_) return true;
@@ -192,7 +194,8 @@ std::string FilesScreen::thumbnail_file(const std::string& path)
 void FilesScreen::add_row(int index, const FileEntry& file)
 {
     const bool chosen = chosen_.count(file.path) != 0;
-    auto* item = make_.button(list_, "", 0, index * row_pitch, 447, 45, [this, path = file.path] {
+    const int width = make_.entry_width(list_);
+    auto* item = make_.tile(list_, 0, index * row_pitch, width, 46, [this, path = file.path] {
         if (!choosing_) {
             ui_.open<FileScreen>(path);
             return;
@@ -204,21 +207,21 @@ void FilesScreen::add_row(int index, const FileEntry& file)
     });
     const auto thumbnail = thumbnail_file(file.path);
     if (thumbnail.empty()) {
-        make_.text(item, LV_SYMBOL_FILE, 15, 13, 24, &lv_font_montserrat_18, theme::subtle);
+        make_.text(item, LV_SYMBOL_FILE, 15, 12, 24, theme().strong, theme().subtle);
     } else {
         auto* image = lv_image_create(item);
         lv_obj_remove_flag(image, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_pos(image, make_.x(6), make_.y(3));
-        lv_obj_set_size(image, make_.y(38), make_.y(38));
+        lv_obj_set_pos(image, make_.x(4), make_.y(3));
+        lv_obj_set_size(image, make_.y(40), make_.y(40));
         lv_image_set_src(image, ("A:" + thumbnail).c_str());
         lv_image_set_inner_align(image, LV_IMAGE_ALIGN_STRETCH);
     }
-    make_.text(item, file_name(file.path), 54, 5, 340, &lv_font_montserrat_16, theme::ink);
-    make_.text(item, size_text(file.size), 54, 25, 340, &lv_font_montserrat_14, theme::subtle);
+    make_.text(item, file_name(file.path), 54, 3, width - 92, theme().strong, theme().ink);
+    make_.text(item, size_text(file.size), 54, 25, width - 92, theme().small, theme().subtle);
     if (choosing_) {
-        make_.check_box(item, 411, 12, chosen);
+        make_.check_box(item, width - 33, 12, chosen);
     } else {
-        make_.text(item, LV_SYMBOL_RIGHT, 418, 14, 22, &lv_font_montserrat_14, theme::subtle);
+        make_.text(item, LV_SYMBOL_RIGHT, width - 28, 14, 20, theme().small, theme().subtle);
     }
 }
 
@@ -239,7 +242,7 @@ void FilesScreen::fill()
     if (!count) {
         make_.text(list_, !state_.connected ? "Waiting for printer" : state_.files_pending ? "Loading files..." :
                           !state_.files_error.empty() ? state_.files_error : usb_ ? "No USB files found" : "No local files found",
-                   12, 14, 419, &lv_font_montserrat_16, theme::subtle, 3);
+                   12, 14, 340, theme().body, theme().subtle, 3);
     }
     for (auto* widget : {previous_, page_label_, following_}) Widgets::show(widget, pages_ > 1);
     make_.set(page_label_, std::to_string(page_ + 1) + " / " + std::to_string(pages_));
@@ -259,10 +262,10 @@ void FileScreen::build()
     auto* card = make_.panel(root_, 14, 57, 452, 141);
     thumbnail_.build(make_, card, 8, 9, 151, 123);
     thumbnail_.show(make_, draft_->plate());
-    make_.text(card, file_name(draft_->path()), 171, 11, 270, &lv_font_montserrat_18, theme::ink, 2);
+    make_.text(card, file_name(draft_->path()), 171, 11, 270, theme().strong, theme().ink, 2);
     for (int index = 0; index < 3; ++index) {
-        details_[index] = make_.text(card, "", 171, 62 + 23 * index, 270, &lv_font_montserrat_14,
-                                     index == 2 ? theme::amber : theme::subtle);
+        details_[index] = make_.text(card, "", 171, 62 + 23 * index, 270, theme().small,
+                                     index == 2 ? theme().ink : theme().subtle);
     }
     previous_ = following_ = plate_ = nullptr;
     if (draft_->package()) build_plate_selector();
@@ -276,8 +279,8 @@ void FileScreen::build()
 void FileScreen::build_plate_selector()
 {
     previous_ = make_.button(root_, LV_SYMBOL_LEFT, 179, 202, 54, 33, [this] { step_plate(-1); });
-    plate_ = make_.text(root_, "", 246, 211, 146, &lv_font_montserrat_14, theme::mint);
-    lv_obj_set_style_text_align(plate_, LV_TEXT_ALIGN_CENTER, 0);
+    plate_ = make_.text(root_, "", 246, 211, 146, theme().small, theme().accent);
+    Widgets::align_center(plate_);
     following_ = make_.button(root_, LV_SYMBOL_RIGHT, 405, 202, 60, 33, [this] { step_plate(1); });
 }
 
@@ -315,6 +318,7 @@ void FileScreen::update()
         make_.set(details_[2], !draft_->error().empty() ? draft_->error() :
                   !pending && file.seconds ? "Estimated time | " + duration(*file.seconds) : "");
     }
+    Widgets::set_text_color(details_[2], draft_->error().empty() ? theme().ink : theme().caution);
     Widgets::enable(next_, draft_->ready());
 }
 

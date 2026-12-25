@@ -44,8 +44,8 @@ void Sleeper::sleep()
         static_cast<Sleeper*>(lv_event_get_user_data(event))->wake();
     }, LV_EVENT_CLICKED, this);
     if (power_) {
-        auto* title = make_.text(cover_, "Screen sleeping", 20, 128, 440, &lv_font_montserrat_24, theme::subtle);
-        auto* hint = make_.text(cover_, "Tap to wake it", 20, 166, 440, &lv_font_montserrat_16, theme::disabled);
+        auto* title = make_.text(cover_, "Screen sleeping", 20, 128, 440, theme().title, theme().subtle);
+        auto* hint = make_.text(cover_, "Tap to wake it", 20, 166, 440, theme().body, theme().disabled);
         for (auto* label : {title, hint}) lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
         lv_refr_now(display_);
         if (power_(false)) return;

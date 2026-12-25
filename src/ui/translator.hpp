@@ -3,6 +3,7 @@
 #pragma once
 
 #include "lvgl.h"
+#include "ui/theme.hpp"
 
 #include <map>
 #include <string>
@@ -44,8 +45,8 @@ public:
     const std::string& translate(const std::string& english) const;
     // Empty when the printer has no text for this number. `mainland` selects the help pages for China.
     Explanation explain(const std::string& number, bool mainland = false);
-    // The same size in a font that covers the current language.
-    const lv_font_t* font(const lv_font_t* latin);
+    // The font itself, or one of the same size that covers the current language.
+    const lv_font_t* font(const Face& face);
 
 private:
     std::string locale_path(const std::string& code) const;
@@ -60,6 +61,6 @@ private:
     // Read when first needed.
     std::map<std::string, std::map<std::string, std::string>> texts_;
     const std::map<std::string, std::string>& texts(const std::string& file);
-    // Fonts that were loaded, by file and size.
-    std::map<std::pair<std::string, int>, lv_font_t*> fonts_;
+    // Fonts that were loaded, by file and the font of the theme that they stand in for.
+    std::map<std::pair<std::string, const lv_font_t*>, lv_font_t*> fonts_;
 };

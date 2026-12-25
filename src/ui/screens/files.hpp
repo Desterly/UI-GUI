@@ -16,6 +16,7 @@ class FilesScreen : public Screen {
 public:
     // Asks for a fresh list when it opens.
     explicit FilesScreen(Ui& ui, bool usb = false);
+    Section section() const override { return Section::files; }
     void build() override;
     void update() override;
     bool leave() override;

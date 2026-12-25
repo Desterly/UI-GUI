@@ -37,31 +37,31 @@ void LanScreen::build()
 {
     header("Local Area Network");
     const auto line = [this](const char* title, int top) {
-        auto* card = make_.panel(root_, 14, top, 452, 54);
-        make_.text(card, title, 14, 6, 200, &lv_font_montserrat_14, theme::subtle);
+        auto* card = make_.panel(root_, 14, top, 376, 56);
+        make_.text(card, title, 14, 5, 200, theme().small, theme().subtle);
         return card;
     };
     auto* mode = line("LAN Mode", 57);
-    mode_ = make_.text(mode, "", 14, 25, 280, &lv_font_montserrat_18, theme::ink);
-    change_ = make_.button(mode, "", 302, 8, 138, 38, [this] {
+    mode_ = make_.text(mode, "", 14, 27, 220, theme().strong, theme().ink);
+    change_ = make_.button(mode, "", 244, 8, 122, 40, [this] {
         if (!state_.lan_mode) return;
         const bool lan = !*state_.lan_mode;
         dialogs_.confirm("LAN Mode", lan ? "Account services will disconnect in LAN Mode. Turn it on?" : "Turn LAN mode off and use the cloud again?",
                          lan ? "Turn on" : "Turn off",
                          [this, lan] { report(printer_.change_lan(lan)); });
     });
-    auto* access = line("Access code", 118);
-    code_ = make_.text(access, "", 14, 25, 280, &lv_font_montserrat_18, theme::mint);
-    refresh_ = make_.button(access, "Refresh", 302, 8, 138, 38, [this] {
+    auto* access = line("Access code", 119);
+    code_ = make_.text(access, "", 14, 27, 220, theme().strong, theme().accent);
+    refresh_ = make_.button(access, "Refresh", 244, 8, 122, 40, [this] {
         dialogs_.confirm("New access code?", "Programs that use the old code have to be connected again.", "New code",
                          [this] { report(printer_.query(Query::access_code)); });
     });
-    auto* clients = line("Connected clients", 179);
-    clients_ = make_.text(clients, "", 14, 25, 280, &lv_font_montserrat_18, theme::ink);
-    disconnect_ = make_.button(clients, "Disconnect", 302, 8, 138, 38, [this] {
+    auto* clients = line("Connected clients", 181);
+    clients_ = make_.text(clients, "", 14, 27, 220, theme().strong, theme().ink);
+    disconnect_ = make_.button(clients, "Disconnect", 244, 8, 122, 40, [this] {
         dialogs_.confirm("Disconnect", "Disconnect every client on the local network?", "Disconnect", [this] { report(printer_.disconnect_clients()); });
     });
-    notice(246, 14, 452, 2);
+    notice(249, 14, 0, 2);
 }
 
 // Fills in the values, and disables what makes no sense now.
@@ -86,19 +86,19 @@ NetworkScreen::NetworkScreen(Ui& ui) : Screen(ui)
 void NetworkScreen::build()
 {
     header("Wi-Fi", false);
-    make_.button(root_, "Scan", 14, 56, 100, 37, [this] {
+    make_.button(root_, "Scan", 14, 56, 88, 40, [this] {
         say(ui_.wifi() && ui_.wifi()->scan() ? "" : "Wi-Fi scan unavailable");
     });
-    make_.button(root_, "Saved", 122, 56, 106, 37, [this] { ui_.open<SavedNetworksScreen>(); });
-    make_.button(root_, "Hidden", 236, 56, 106, 37, [this] { ui_.open<JoinNetworkScreen>(JoinNetworkScreen::Kind::hidden); });
-    power_ = make_.button(root_, "Turn on", 350, 56, 116, 37, [this] { toggle_radio(); });
-    link_ = make_.text(root_, "", 14, 106, 316, &lv_font_montserrat_14, theme::mint);
-    make_.button(root_, "Disconnect", 338, 99, 128, 32, [this] {
+    make_.button(root_, "Saved", 110, 56, 88, 40, [this] { ui_.open<SavedNetworksScreen>(); });
+    make_.button(root_, "Hidden", 206, 56, 88, 40, [this] { ui_.open<JoinNetworkScreen>(JoinNetworkScreen::Kind::hidden); });
+    power_ = make_.button(root_, "Turn on", 302, 56, 88, 40, [this] { toggle_radio(); });
+    link_ = make_.text(root_, "", 14, 111, 250, theme().small, theme().good);
+    make_.button(root_, "Disconnect", 270, 103, 120, 34, [this] {
         say(ui_.wifi() && ui_.wifi()->disconnect() ? "" : "Could not disconnect");
     });
-    list_ = make_.scroll(root_, 137, 112);
-    compatible_ = make_.button(root_, "", 14, 253, 452, 29, [this] { toggle_compatible(); });
-    notice(293, 14, 452);
+    list_ = make_.scroll(root_, 144, 96);
+    compatible_ = make_.button(root_, "", 14, 247, 376, 38, [this] { toggle_compatible(); });
+    notice(292);
     filled_ = false;
 }
 
@@ -145,6 +145,7 @@ void NetworkScreen::update()
     if (ui_.wifi()) status_ = ui_.wifi()->snapshot();
     make_.set(link_, status_.connected.empty() ? (status_.enabled ? "Not connected" : "Wi-Fi off")
                                                      : "Connected to " + status_.connected);
+    Widgets::set_text_color(link_, status_.connected.empty() ? theme().subtle : theme().good);
     make_.set_caption(power_, status_.enabled ? "Turn off" : "Turn on");
     make_.set_caption(compatible_, "Enable Maximum Compatibility: " + on_off(status_.compatible));
     Widgets::enable(compatible_, status_.compatible.has_value() && !status_.busy);
@@ -157,8 +158,8 @@ void NetworkScreen::update()
             ui_.open<JoinNetworkScreen>(JoinNetworkScreen::Kind::nearby, network);
         });
     }
-    if (!index) make_.text(list_, status_.busy ? "Checking networks..." : "Tap Scan to find nearby networks", 10, 8, 415,
-                           &lv_font_montserrat_14, theme::subtle);
+    if (!index) make_.text(list_, status_.busy ? "Checking networks..." : "Tap Scan to find nearby networks", 12, 10, 340,
+                           theme().small, theme().subtle);
 }
 
 // The list is filled when the radio has answered.
@@ -190,7 +191,7 @@ void SavedNetworksScreen::update()
             ui_.open<JoinNetworkScreen>(JoinNetworkScreen::Kind::saved, network);
         });
     }
-    if (!index) make_.text(list_, "No saved networks", 10, 8, 415, &lv_font_montserrat_14, theme::subtle);
+    if (!index) make_.text(list_, "No saved networks", 12, 10, 340, theme().small, theme().subtle);
 }
 
 // `network` is empty for a hidden one.
@@ -215,8 +216,8 @@ void JoinNetworkScreen::build()
         ssid_ = make_.entry(root_, "Network name (SSID)", 14, 54, 273, 42, 32);
         security_ = make_.dropdown(root_, "WPA Personal\nWPA3 Personal\nOpen", 295, 54, 171, 42);
     } else {
-        make_.text(root_, network_.ssid, 14, 57, 432, &lv_font_montserrat_24, theme::ink);
-        make_.text(root_, security_label(network_.security), 14, 88, 440, &lv_font_montserrat_14, theme::subtle);
+        make_.text(root_, network_.ssid, 14, 57, 432, theme().title, theme().ink);
+        make_.text(root_, security_label(network_.security), 14, 88, 440, theme().small, theme().subtle);
     }
     const bool supported = hidden || network_.security != WifiSecurity::unsupported;
     if (supported && !saved && (hidden || network_.security != WifiSecurity::open)) {

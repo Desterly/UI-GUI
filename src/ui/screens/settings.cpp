@@ -19,33 +19,43 @@ std::string timeout_label(int seconds)
 }
 }
 
+// The page shows whether LAN mode is on.
+SettingsScreen::SettingsScreen(Ui& ui) : Screen(ui) { printer_.query(Query::account); }
+
 // The most common entries come first.
 void SettingsScreen::build()
 {
-    header("Settings");
-    auto* list = make_.scroll(root_, 59, 247);
+    make_.text(root_, "Settings", 14, 11, 376, theme().title, theme().ink);
+    auto* list = make_.scroll(root_, 50, 258);
     int index = 0;
     const auto add = [this, list, &index](const std::string& title, Click open) {
         make_.row(list, index++, title, std::move(open));
     };
     ethernet_ = ui_.indicators().ethernet;
-    add("Wi-Fi", [this] { ui_.open<NetworkScreen>(); });
+    wifi_ = make_.value_row(list, index++, "Wi-Fi", [this] { ui_.open<NetworkScreen>(); }, 120, true);
     if (!ethernet_.empty()) make_.set(make_.value_row(list, index++, "Ethernet", [] {}, 200), ethernet_);
-    add("LAN Mode", [this] { ui_.open<LanScreen>(); });
+    lan_ = make_.value_row(list, index++, "LAN Mode", [this] { ui_.open<LanScreen>(); }, 60, true);
     add("Print Preferences", [this] { ui_.open<PreferencesScreen>(); });
     add("Device Calibration", [this] { ui_.open<CalibrationScreen>(); });
     add("Maintenance", [this] { ui_.open<MaintenanceScreen>(); });
-    add("Screen Timeout | " + timeout_label(ui_.settings().screen_timeout()), [this] { ui_.open<TimeoutScreen>(); });
+    make_.set(make_.value_row(list, index++, "Screen Timeout", [this] { ui_.open<TimeoutScreen>(); }, 100, true),
+              timeout_label(ui_.settings().screen_timeout()));
     add("Export Time-lapse", [this] { ui_.open<TimelapseScreen>(); });
     add("Storage Capacity", [this] { ui_.open<StorageScreen>(); });
     add("About", [this] { ui_.open<AboutScreen>(); });
     add("Language", [this] { ui_.open<LanguageScreen>(); });
 }
 
-// A cable was connected or removed, so a row has to come or go.
+// Builds the list again when a cable was connected or removed, because a row has to come or go.
 void SettingsScreen::update()
 {
-    if (ethernet_ != ui_.indicators().ethernet) ui_.rebuild();
+    if (ethernet_ != ui_.indicators().ethernet) {
+        ui_.rebuild();
+        return;
+    }
+    const auto wifi = ui_.indicators().wifi;
+    make_.set(wifi_, wifi == Signal::on ? "Connected" : wifi == Signal::off ? "Not connected" : "");
+    make_.set(lan_, state_.lan_mode ? on_off(state_.lan_mode) : "");
 }
 
 // Asks for the details of the printer.
@@ -64,10 +74,10 @@ void AboutScreen::build()
     const Click pages[]{[this] { ui_.open<IdentityScreen>(); }, [this] { ui_.open<FirmwareScreen>(); },
                         [this] { ui_.open<StorageScreen>(); }, {}, {}};
     for (int index = 0; index < 5; ++index) {
-        values_[index] = make_.value_row(list, index, titles[index], pages[index] ? pages[index] : Click([] {}), 250);
+        values_[index] = make_.value_row(list, index, titles[index], pages[index] ? pages[index] : Click([] {}), 196);
     }
     make_.row(list, 5, "Certifications", [this] { ui_.open<CertificationScreen>(); });
-    make_.text(root_, "u1-gui | " U1_GUI_VERSION, 16, 288, 448, &lv_font_montserrat_14, theme::subtle);
+    make_.text(root_, "u1-gui | " U1_GUI_VERSION, 16, 288, 374, theme().small, theme().subtle);
 }
 
 // Fills in what is known.
@@ -85,28 +95,28 @@ void AboutScreen::update()
 void TimeoutScreen::build()
 {
     header("Screen timeout");
-    make_.text(root_, "Turn this display off after inactivity. Tap to wake.", 16, 65, 448, &lv_font_montserrat_14,
-               theme::subtle);
+    make_.text(root_, "Turn this display off after inactivity. Tap to wake.", 14, 57, 376, theme().small,
+               theme().subtle, 2);
     int index = 0;
     for (const int seconds : SettingsStore::screen_timeouts) {
-        make_.button(root_, timeout_label(seconds), 14 + index % 2 * 231, 109 + index / 2 * 66, 221, 52, [this, seconds] {
+        make_.button(root_, timeout_label(seconds), 14 + index % 2 * 192, 104 + index / 2 * 62, 184, 54, [this, seconds] {
             if (ui_.settings().save_screen_timeout(seconds)) ui_.back();
             else say("Could not save screen timeout.");
         }, seconds == ui_.settings().screen_timeout());
         ++index;
     }
     const bool on = ui_.settings().awake_while_printing();
-    auto* option = make_.button(root_, "", 14, 241, 452, 43, [this, on] {
+    auto* option = make_.tile(root_, 14, 234, 376, 46, [this, on] {
         if (ui_.settings().save_awake_while_printing(!on)) ui_.rebuild();
         else say("Could not save this setting");
     });
-    auto* box = make_.check_box(option, 10, 10, on);
-    auto* title = make_.text(option, "Keep on while printing", 42, 11, 390, &lv_font_montserrat_16, theme::ink);
+    auto* box = make_.check_box(option, 12, 12, on);
+    auto* title = make_.text(option, "Keep on while printing", 46, 13, 320, theme().body, theme().ink);
     if (ui_.settings().screen_timeout() == 0) {
         // It makes no difference when the display never turns off.
         Widgets::enable(option, false);
-        Widgets::set_text_color(title, theme::disabled);
-        if (on) Widgets::set_background(box, theme::disabled);
+        Widgets::set_text_color(title, theme().disabled);
+        if (on) Widgets::set_background(box, theme().disabled);
     }
     notice(292);
 }
@@ -115,7 +125,7 @@ void TimeoutScreen::build()
 void LanguageScreen::build()
 {
     header("Language");
-    auto* list = make_.scroll(root_, 56, 218);
+    auto* list = make_.scroll(root_, 57, 224);
     int index = 0;
     for (const auto& language : ui_.translator().available()) {
         make_.row(list, index++, language.name, [this, code = std::string(language.code)] {
@@ -124,7 +134,7 @@ void LanguageScreen::build()
             else say("Could not save the language.");
         });
     }
-    notice(286);
+    notice(289);
 }
 
 // Not every detector has all three levels.
@@ -160,17 +170,17 @@ void PreferencesScreen::build()
     }
     sensitivity_ = make_.value_row(list, index++, "Air Printing Detection Sensitivity", [this] {
         choose_sensitivity(ui_, Detector::entangle, "Detection Sensitivity", [this](bool accepted) { report(accepted); });
-    }, 90);
+    }, 70);
     make_.row(list, index++, "Auto Loading", [this] { ui_.open<FeederServiceScreen>(); });
     make_.row(list, index++, "AI Monitoring", [this] { ui_.open<MonitoringScreen>(); });
-    notice(280, 14, 452, 2);
+    notice(276, 14, 0, 2);
 }
 
 // Shows what the printer reports, so a change that it refused does not stay on the page.
 void PreferencesScreen::update()
 {
-    make_.set(match_, on_off(ui_.settings().match_filament()));
-    for (std::size_t index = 0; index < values_.size(); ++index) make_.set(values_[index], on_off(state_.preferences[index]));
+    make_.set_switch(match_, ui_.settings().match_filament());
+    for (std::size_t index = 0; index < values_.size(); ++index) make_.set_switch(values_[index], state_.preferences[index]);
     make_.set(sensitivity_, level_name(state_.sensitivity[static_cast<int>(Detector::entangle)]));
 }
 
@@ -196,14 +206,14 @@ void MonitoringScreen::build()
         const auto detector = static_cast<Detector>(field - 1);
         levels_[field - 1] = make_.value_row(list, index++, "    Sensitivity", [this, detector, title = titles[field]] {
             choose_sensitivity(ui_, detector, title, [this](bool accepted) { report(accepted); });
-        }, 90);
+        }, 70);
     }
-    notice(280, 14, 452, 2);
+    notice(276, 14, 0, 2);
 }
 
 // Shows what the printer reports.
 void MonitoringScreen::update()
 {
-    for (std::size_t index = 0; index < values_.size(); ++index) make_.set(values_[index], on_off(state_.detector[index]));
+    for (std::size_t index = 0; index < values_.size(); ++index) make_.set_switch(values_[index], state_.detector[index]);
     for (std::size_t index = 0; index < levels_.size(); ++index) make_.set(levels_[index], level_name(state_.sensitivity[index]));
 }

@@ -9,6 +9,7 @@
 class LanScreen : public Screen {
 public:
     explicit LanScreen(Ui& ui);
+    Section section() const override { return Section::settings; }
     void build() override;
     void update() override;
 
@@ -25,6 +26,7 @@ private:
 class NetworkScreen : public Screen {
 public:
     explicit NetworkScreen(Ui& ui);
+    Section section() const override { return Section::settings; }
     void build() override;
     void update() override;
 
@@ -48,6 +50,7 @@ private:
 class SavedNetworksScreen : public Screen {
 public:
     using Screen::Screen;
+    Section section() const override { return Section::settings; }
     void build() override;
     void update() override;
 

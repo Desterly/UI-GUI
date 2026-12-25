@@ -10,7 +10,7 @@
 class FilamentCards {
 public:
     // Two rows of two cards, starting at `top`.
-    void build(Ui& ui, lv_obj_t* parent, int top);
+    void build(Ui& ui, lv_obj_t* parent, int top, int height);
     // Call on every update of the page.
     void update(const Widgets& make, const PrinterState& state);
 
@@ -20,6 +20,8 @@ private:
         lv_obj_t* swatch = nullptr;
         lv_obj_t* material = nullptr;
         lv_obj_t* vendor = nullptr;
+        // What is left, or what to do.
+        lv_obj_t* detail = nullptr;
         lv_obj_t* temperature = nullptr;
     };
     std::array<Card, tool_count> cards_{};
@@ -32,6 +34,7 @@ bool needs_profile(const FilamentState& filament);
 class FilamentScreen : public Screen {
 public:
     explicit FilamentScreen(Ui& ui);
+    Section section() const override { return Section::filament; }
     void build() override;
     void update() override;
 
@@ -152,6 +155,7 @@ private:
 class FeederServiceScreen : public Screen {
 public:
     using Screen::Screen;
+    Section section() const override { return Section::settings; }
     void build() override;
     void update() override;
 

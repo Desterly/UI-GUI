@@ -1,4 +1,4 @@
-// The license texts of the libraries and icons inside the program. CMake fills them in.
+// The license texts of the libraries, icons and fonts inside the program. CMake fills them in.
 
 #pragma once
 
@@ -11,4 +11,7 @@ json-c
 Eclipse Paho MQTT C Client
 
 @PAHO_LICENSE@
-@ICONS_LICENSE@)NOTICE";
+@ICONS_LICENSE@
+The fonts of the interface are images made from Saira Semi Condensed.
+
+@FONTS_LICENSE@)NOTICE";

@@ -10,6 +10,8 @@
 
 // "642 g left"
 std::string weight_left(const Spool& spool);
+// Only "642 g", or "--".
+std::string weight(const Spool& spool);
 // Green, yellow below 300 g, and red below 200 g.
 uint32_t weight_color(const Spool& spool);
 
@@ -20,17 +22,22 @@ bool needs_spool(const PrinterState& state, int tool);
 class SpoolmanScreen : public Screen {
 public:
     explicit SpoolmanScreen(Ui& ui);
+    Section section() const override { return Section::filament; }
     void build() override;
     void update() override;
 
 private:
     // The widgets of one toolhead.
     struct Card {
-        lv_obj_t* swatch = nullptr;
-        lv_obj_t* number = nullptr;
+        lv_obj_t* level = nullptr;
+        // At the top and in the middle of the scale.
+        lv_obj_t* full = nullptr;
+        lv_obj_t* half = nullptr;
+        lv_obj_t* weight = nullptr;
         lv_obj_t* title = nullptr;
+        // The number of the spool, or what a tap does while there is none.
+        lv_obj_t* number = nullptr;
         lv_obj_t* detail = nullptr;
-        lv_obj_t* meter = nullptr;
     };
     std::array<Card, tool_count> cards_{};
     // The page was built to say that Spoolman cannot be reached.
@@ -41,6 +48,7 @@ private:
 class SpoolsScreen : public Screen {
 public:
     explicit SpoolsScreen(Ui& ui, int tool = -1);
+    Section section() const override { return Section::filament; }
     void build() override;
     void update() override;
 
@@ -74,6 +82,7 @@ private:
 class SpoolScreen : public Screen {
 public:
     SpoolScreen(Ui& ui, int id, int tool = -1);
+    Section section() const override { return Section::filament; }
     void build() override;
     void update() override;
 

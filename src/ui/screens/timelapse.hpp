@@ -11,6 +11,7 @@
 class TimelapseScreen : public Screen {
 public:
     explicit TimelapseScreen(Ui& ui);
+    Section section() const override { return Section::settings; }
     void build() override;
     void update() override;
 

@@ -34,9 +34,9 @@ void FirmwareFilesScreen::build()
         });
     }
     if (!index) {
-        make_.text(list, "No valid upgrade file detected", 12, 14, 418, &lv_font_montserrat_16, theme::subtle);
+        make_.text(list, "No valid upgrade file detected", 12, 14, 418, theme().body, theme().subtle);
         make_.text(list, "Put the firmware file in the top directory of a USB drive, and connect the drive to the printer.",
-                   12, 44, 418, &lv_font_montserrat_14, theme::subtle, 3);
+                   12, 44, 418, theme().small, theme().subtle, 3);
     }
     notice(271, 14, 270, 2);
     make_.button(root_, "Refresh", 322, 263, 144, 43, [this] {
@@ -50,7 +50,7 @@ void CareGuideScreen::build()
 {
     const auto& step = guide_.steps[step_];
     header(step.title);
-    make_.text(root_, step.text, 14, 56, 452, &lv_font_montserrat_16, theme::subtle, 2);
+    make_.text(root_, step.text, 14, 56, 452, theme().body, theme().subtle, 2);
     ui_.picture(root_, step.picture, 14, 98, 452, 158);
     notice(271, 14, 298, 2);
     const bool last = step_ + 1 == guide_.steps.size();
@@ -108,6 +108,6 @@ void CertificationScreen::build()
     make_.text(root_, "This device complies with part 15 of the FCC Rules. Operation is subject to the following two conditions: "
                       "(1) This device may not cause harmful interference, and (2) this device must accept any interference received, "
                       "including interference that may cause undesired operation.",
-               14, 66, 452, &lv_font_montserrat_16, theme::ink, 7);
-    make_.text(root_, "Marks for other regions are on the label of the printer.", 14, 216, 452, &lv_font_montserrat_14, theme::subtle, 2);
+               14, 66, 452, theme().body, theme().ink, 7);
+    make_.text(root_, "Marks for other regions are on the label of the printer.", 14, 216, 452, theme().small, theme().subtle, 2);
 }

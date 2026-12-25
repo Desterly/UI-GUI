@@ -5,6 +5,7 @@
 #include "device/device_indicators.hpp"
 #include "ui/alerts.hpp"
 #include "ui/dialogs.hpp"
+#include "ui/menu.hpp"
 #include "ui/screen.hpp"
 #include "ui/settings_store.hpp"
 #include "ui/sleeper.hpp"
@@ -77,6 +78,8 @@ public:
     void back();
     // Closes everything above Home.
     void home();
+    // Goes to a part of the menu, unless the current page wants to stay.
+    void go(Section section);
     // Creates the current screen's widgets again.
     void rebuild();
 
@@ -131,6 +134,7 @@ private:
     SettingsStore settings_;
     Widgets widgets_;
     Dialogs dialogs_;
+    Menu menu_;
     Alerts alerts_;
     Sleeper sleeper_;
     Indicators indicators_;
@@ -150,6 +154,8 @@ private:
     lv_obj_t* startup_restart_ = nullptr;
     bool wifi_started_ = false;
     bool wifi_mode_restored_ = false;
+    // Holds the widgets of the current page.
+    lv_obj_t* page_ = nullptr;
     // Whose widgets are shown completely, or null while a screen is being built.
     Screen* shown_ = nullptr;
     std::vector<std::unique_ptr<Screen>> stack_;

@@ -6,8 +6,11 @@
 #include "device/system.hpp"
 #include "device/wifi.hpp"
 #include "ui/screens/controls.hpp"
+#include "ui/screens/filament.hpp"
+#include "ui/screens/files.hpp"
 #include "ui/screens/home.hpp"
 #include "ui/screens/job.hpp"
+#include "ui/screens/settings.hpp"
 
 #include <fstream>
 #include <unistd.h>
@@ -16,11 +19,11 @@
 Ui::Ui(lv_display_t* display, Moonraker& printer, const PrinterState& state, Options options)
     : printer_(printer), state_(state), options_(std::move(options)), root_(lv_display_get_screen_active(display)),
       translator_(options_.resources, options_.translations), settings_(options_.preferences), widgets_(display, translator_),
-      dialogs_(root_, widgets_), alerts_(*this, root_, widgets_),
+      dialogs_(root_, widgets_), menu_(widgets_, [this](Section section) { go(section); }, [this] { stack_.back()->emergency_stop(); }),
+      alerts_(*this, root_, widgets_),
       sleeper_(display, widgets_, options_.display_power)
 {
     lv_obj_remove_flag(root_, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(root_, lv_color_hex(theme::background), 0);
     lv_obj_set_style_bg_opa(root_, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_all(root_, 0, 0);
     translator_.select(settings_.language());
@@ -45,6 +48,7 @@ void Ui::refresh()
 {
     closed_.clear();
     if (!stack_.empty()) stack_.back()->refresh();
+    if (!stack_.empty() && stack_.back()->section() != Section::none) menu_.update(state_.working());
     alerts_.update();
     update_prompts();
     update_cover();
@@ -67,8 +71,8 @@ void Ui::show_startup()
     if (!layer) return;
     prompt_ = Prompt::startup;
     widgets_.spinner(layer, 212, 62, 56);
-    startup_title_ = widgets_.text(layer, "", 20, 136, 440, &lv_font_montserrat_24, theme::ink);
-    startup_text_ = widgets_.text(layer, "", 40, 172, 400, &lv_font_montserrat_16, theme::subtle, 4);
+    startup_title_ = widgets_.text(layer, "", 20, 136, 440, theme().title, theme().ink);
+    startup_text_ = widgets_.text(layer, "", 40, 172, 400, theme().body, theme().subtle, 4);
     for (auto* label : {startup_title_, startup_text_}) lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
     startup_restart_ = widgets_.button(layer, "Restart Klipper", 14, 263, 221, 43, [this] { printer_.restart_klipper(); });
     widgets_.button(layer, "Go on without printer", 245, 263, 221, 43, [this] {
@@ -203,6 +207,21 @@ void Ui::back()
     show_current();
 }
 
+// Every part starts at its main page. The home page of a printer that prints is the running print.
+void Ui::go(Section section)
+{
+    // A page that only closed a part of itself, such as a selection, does not have to be asked again.
+    if (!stack_.back()->leave() && dialogs_.is_open()) return;
+    switch (section) {
+    case Section::none: break;
+    case Section::home: home(); break;
+    case Section::control: restart_at<ControlsScreen>(); break;
+    case Section::filament: restart_at<FilamentScreen>(); break;
+    case Section::settings: restart_at<SettingsScreen>(); break;
+    case Section::files: restart_at<FilesScreen>(); break;
+    }
+}
+
 // Does not ask the pages in between.
 void Ui::home()
 {
@@ -224,19 +243,26 @@ void Ui::rebuild()
     dialogs_.forget();
     alerts_.forget();
     if (shown_) {
-        auto* list = Widgets::find_scroll(root_);
+        auto* list = Widgets::find_scroll(page_);
         shown_->scroll_ = list ? lv_obj_get_scroll_y(list) : 0;
     }
     shown_ = nullptr;
     lv_obj_clean(root_);
+    Widgets::set_background(root_, theme().page);
     auto& screen = *stack_.back();
+    const bool with_menu = screen.section() != Section::none;
+    if (with_menu) menu_.build(root_, screen.section());
+    page_ = widgets_.panel(root_, with_menu ? Menu::width : 0, 0, with_menu ? 480 - Menu::width : 480, 320);
+    lv_obj_set_style_bg_opa(page_, LV_OPA_TRANSP, 0);
+    screen.root_ = page_;
     screen.connection_ = screen.notice_ = screen.spinner_ = screen.stop_ = nullptr;
     screen.build();
+    if (with_menu) menu_.update(state_.working());
     screen.refresh();
     // The refresh can have gone to another page, or built this one again.
     if (shown_ || stack_.back().get() != &screen) return;
     shown_ = &screen;
-    if (auto* list = Widgets::find_scroll(root_)) {
+    if (auto* list = Widgets::find_scroll(page_)) {
         lv_obj_update_layout(list);
         lv_obj_scroll_to_y(list, screen.scroll_, LV_ANIM_OFF);
     }

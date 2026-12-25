@@ -41,30 +41,26 @@ std::optional<Calibration> automatic(CalibrationTask task)
 void CalibrationScreen::build()
 {
     header("Device Calibration");
-    auto* list = make_.scroll(root_, 57, 188);
+    auto* list = make_.scroll(root_, 57, 196);
+    const int width = make_.entry_width(list);
     int index = 0;
     for (; index < 4; ++index) {
         const auto title = calibration_title(static_cast<CalibrationTask>(index));
-        auto* item = make_.button(list, "", 0, index * 46, 447, 41, [this, index] {
+        auto* item = make_.tile(list, 0, index * 50, width, 46, [this, index] {
             chosen_[index] = !chosen_[index];
             ui_.rebuild();
         });
-        make_.check_box(item, 10, 10, chosen_[index]);
-        make_.text(item, title, 42, 11, 300, &lv_font_montserrat_16, theme::ink);
-        results_[index] = make_.text(item, "", 344, 12, 94, &lv_font_montserrat_14, theme::subtle);
-        lv_obj_set_style_text_align(results_[index], LV_TEXT_ALIGN_RIGHT, 0);
+        make_.check_box(item, 12, 12, chosen_[index]);
+        make_.fitting_text(item, title, 44, 12, width - 134, theme().strong, theme().ink);
+        results_[index] = make_.text(item, "", width - 92, 14, 80, theme().small, theme().subtle);
+        Widgets::align_right(results_[index]);
     }
-    const auto page = [this, list, &index](const char* title, Click open) {
-        auto* item = make_.button(list, "", 0, index++ * 46, 447, 41, std::move(open));
-        make_.text(item, title, 12, 11, 380, &lv_font_montserrat_16, theme::ink);
-        return make_.text(item, LV_SYMBOL_RIGHT, 383, 12, 52, &lv_font_montserrat_16, theme::mint);
-    };
-    motor_ = page("Use motor vibration compensation", [this] {
+    motor_ = make_.value_row(list, index++, "Use motor vibration compensation", [this] {
         report(state_.motor_compensation && printer_.compensate_motors(!*state_.motor_compensation));
     });
-    page("Manual Leveling", [this] { ui_.open<ScrewsScreen>(); });
-    notice(268, 14, 300, 2);
-    start_ = make_.button(root_, "Start", 322, 260, 144, 45, [this] { start(); }, true);
+    make_.row(list, index++, "Manual Leveling", [this] { ui_.open<ScrewsScreen>(); });
+    notice(266, 14, 220, 2);
+    start_ = make_.button(root_, "Start", 246, 261, 144, 48, [this] { start(); }, true);
 }
 
 // Shows how each one ended. The offset calibration keeps no result here.
@@ -76,7 +72,7 @@ void CalibrationScreen::update()
         make_.set(results_[index], available || !state_.ready ? names[static_cast<int>(state_.calibrations[index - 1].state)]
                                                               : "Unavailable");
     }
-    make_.set(motor_, on_off(state_.motor_compensation));
+    make_.set_switch(motor_, state_.motor_compensation);
     Widgets::enable(start_, state_.idle() && !state_.busy &&
                             !tasks().empty());
 }
@@ -110,26 +106,32 @@ CalibrationRunScreen::CalibrationRunScreen(Ui& ui, const std::vector<Calibration
     for (const auto task : tasks) items_.push_back({task, State::waiting, {}});
 }
 
-// The list at the top, the progress below it.
+// The progress on the left, what happens now and the list next to it, and the buttons below.
 void CalibrationRunScreen::build()
 {
     header("Calibration");
+    dial_ = make_.dial(root_, 14, 60, 176, 0, 100);
+    percent_ = make_.text(dial_, "", 0, 0, 176, theme().huge, theme().ink);
+    Widgets::align_center(percent_);
+    lv_obj_center(percent_);
+    waiting_ = make_.spinner(dial_, 0, 0, 56);
+    lv_obj_center(waiting_);
+    text_ = make_.text(root_, "", 208, 60, 258, theme().body, theme().caution, 3);
     rows_.clear();
     int row = 0;
     for (const auto& item : items_) {
-        make_.text(root_, calibration_title(item.task), 14, 60 + row * 25, 330, &lv_font_montserrat_16, theme::ink);
-        rows_.push_back(make_.text(root_, "", 350, 60 + row * 25, 116, &lv_font_montserrat_16, theme::subtle));
-        lv_obj_set_style_text_align(rows_.back(), LV_TEXT_ALIGN_RIGHT, 0);
+        const int top = 134 + row * 27;
+        make_.fitting_text(root_, calibration_title(item.task), 208, top, 186, theme().strong, theme().ink);
+        rows_.push_back(make_.text(root_, "", 396, top, 70, theme().body, theme().subtle));
+        Widgets::align_right(rows_.back());
         ++row;
     }
-    text_ = make_.text(root_, "", 14, 172, 410, &lv_font_montserrat_16, theme::amber, 3);
-    meter_ = make_.meter(root_, 14, 243, 452, 8);
-    secondary_ = make_.button(root_, "", 14, 263, 221, 43, [this] {
+    secondary_ = make_.button(root_, "", 14, 252, 222, 56, [this] {
         if (ended()) ui_.back();
         else if (items_[current_].state == State::failed) go_on();
         else stop();
     });
-    primary_ = make_.button(root_, "", 245, 263, 221, 43, [this] {
+    primary_ = make_.button(root_, "", 244, 252, 222, 56, [this] {
         if (ended()) ui_.back();
         else retry();
     }, true);
@@ -208,7 +210,8 @@ void CalibrationRunScreen::update()
         constexpr const char* names[]{"Waiting", "Running", "Passed", "Failed", "Skipped"};
         const auto state = items_[row].state;
         make_.set(rows_[row], names[static_cast<int>(state)]);
-        Widgets::set_text_color(rows_[row], state == State::passed ? theme::mint : state == State::failed ? theme::amber : theme::subtle);
+        Widgets::set_text_color(rows_[row], state == State::passed ? theme().good : state == State::failed ? theme().bad :
+                                            state == State::running ? theme().accent : theme().subtle);
     }
     const bool failed = !ended() && items_[current_].state == State::failed;
     const bool working = !ended() && !failed;
@@ -225,8 +228,11 @@ void CalibrationRunScreen::update()
     }
     make_.set(text_, text);
     const bool counted = working && items_[current_].task == CalibrationTask::bed && state_.bed_point && state_.bed_points.value_or(0) > 0;
-    Widgets::show(meter_, counted);
-    if (counted) Widgets::set_meter(meter_, *state_.bed_point * 100 / *state_.bed_points);
+    const auto done = counted ? std::optional<int>(*state_.bed_point * 100 / *state_.bed_points)
+                              : ended() ? std::optional<int>(100) : std::nullopt;
+    Widgets::set_dial(dial_, done);
+    make_.set(percent_, done ? std::to_string(*done) + "%" : failed ? "--" : "");
+    Widgets::show(waiting_, working && !counted);
     Widgets::show(secondary_, !ended());
     Widgets::enable(secondary_, !stopping_);
     make_.set_caption(secondary_, failed ? (current_ + 1 < items_.size() ? "Skip this one" : "Close") : "Stop");
@@ -272,7 +278,7 @@ bool CalibrationRunScreen::leave()
 void GuidedScreen::build()
 {
     header(title_);
-    text_ = make_.text(root_, "", 14, 53, 450, &lv_font_montserrat_16, theme::mint, 2);
+    text_ = make_.text(root_, "", 14, 53, 452, theme().body, theme().accent, 2);
     list_ = make_.scroll(root_, 95, 178);
     notice(279, 14, 452, 2);
     shown_.clear();
@@ -301,7 +307,7 @@ void GuidedScreen::fill(const Stage& stage)
     shown_ = signature;
     lv_obj_clean(list_);
     // A picture takes the place of the first two rows.
-    int index = !stage.picture.empty() && ui_.picture(list_, stage.picture, 0, 0, 447, 93) ? 2 : 0;
+    int index = !stage.picture.empty() && ui_.picture(list_, stage.picture, 0, 0, 444, 96) ? 2 : 0;
     for (const auto& action : stage.actions) {
         make_.row(list_, index++, action.title, [this, action] {
             if (action.confirm.empty()) action.run();

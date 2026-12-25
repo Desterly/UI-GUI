@@ -26,9 +26,9 @@ void TimelapseScreen::build()
 {
     header("Export Time-lapse");
     list_ = make_.scroll(root_, 57, 195);
-    notice(271, 14, 190, 2);
-    remove_ = make_.button(root_, "Delete", 212, 263, 110, 43, [this] { remove_chosen(); });
-    export_ = make_.button(root_, "Export to USB", 330, 263, 136, 43, [this] { export_chosen(); }, true);
+    notice(264, 14, 120, 2);
+    remove_ = make_.button(root_, "Delete", 140, 261, 100, 48, [this] { remove_chosen(); });
+    export_ = make_.button(root_, "Export to USB", 248, 261, 142, 48, [this] { export_chosen(); }, true);
     fill();
 }
 
@@ -90,7 +90,7 @@ void TimelapseScreen::fill()
     if (!index) {
         make_.text(list_, !state_.timelapses_error.empty() ? state_.timelapses_error :
                           state_.timelapses_generation == first_ ? "Loading files..." : "No timelapse videos available",
-                   12, 14, 419, &lv_font_montserrat_16, theme::subtle, 3);
+                   12, 14, 340, theme().body, theme().subtle, 3);
     }
     lv_obj_scroll_to_y(list_, scroll, LV_ANIM_OFF);
 }
@@ -99,7 +99,8 @@ void TimelapseScreen::fill()
 void TimelapseScreen::add_row(int index, const Timelapse& video)
 {
     const bool chosen = chosen_.count(video.id) != 0;
-    auto* item = make_.button(list_, "", 0, index * row_pitch, 447, 57, [this, id = video.id] {
+    const int width = make_.entry_width(list_);
+    auto* item = make_.tile(list_, 0, index * row_pitch, width, 57, [this, id = video.id] {
         if (!chosen_.erase(id)) chosen_.insert(id);
         fill();
     });
@@ -114,11 +115,11 @@ void TimelapseScreen::add_row(int index, const Timelapse& video)
         lv_image_set_src(image, ("A:" + picture).c_str());
         lv_image_set_inner_align(image, LV_IMAGE_ALIGN_STRETCH);
     } else {
-        make_.text(item, LV_SYMBOL_VIDEO, 28, 19, 30, &lv_font_montserrat_18, theme::subtle);
+        make_.text(item, LV_SYMBOL_VIDEO, 28, 19, 30, theme().strong, theme().subtle);
     }
-    make_.text(item, video.name.empty() ? video.id : video.name, 82, 9, 320, &lv_font_montserrat_16, theme::ink);
-    make_.text(item, video.date + (video.length.empty() ? "" : " | " + video.length), 82, 32, 320, &lv_font_montserrat_14, theme::subtle);
-    make_.check_box(item, 411, 18, chosen);
+    make_.text(item, video.name.empty() ? video.id : video.name, 82, 7, width - 124, theme().strong, theme().ink);
+    make_.text(item, video.date + (video.length.empty() ? "" : " | " + video.length), 82, 31, width - 124, theme().small, theme().subtle);
+    make_.check_box(item, width - 33, 18, chosen);
 }
 
 // Copies the selected recordings to the USB drive.

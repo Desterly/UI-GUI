@@ -22,6 +22,16 @@ inline std::string on_off(std::optional<bool> value)
 // Toolheads are counted from 1 on the screen.
 inline std::string tool_title(int tool) { return "Toolhead " + std::to_string(tool + 1); }
 
+// The toolhead that is on the carriage or on its way there, or -1.
+inline int shown_tool(const PrinterState& state)
+{
+    if (const int moving = state.moving_tool(); moving >= 0) return moving;
+    for (int tool = 0; tool < tool_count; ++tool) {
+        if (state.is_active_tool(tool)) return tool;
+    }
+    return -1;
+}
+
 // "2 h 05 min" or "40 min"
 inline std::string duration(int seconds)
 {

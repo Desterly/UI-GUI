@@ -14,6 +14,7 @@
 class MessagesScreen : public Screen {
 public:
     explicit MessagesScreen(Ui& ui);
+    Section section() const override { return Section::home; }
     void build() override;
     void update() override;
 
@@ -39,6 +40,7 @@ private:
 class MaintenanceScreen : public Screen {
 public:
     explicit MaintenanceScreen(Ui& ui);
+    Section section() const override { return Section::settings; }
     void build() override;
     void update() override;
 
@@ -94,6 +96,7 @@ private:
 class UsageScreen : public Screen {
 public:
     explicit UsageScreen(Ui& ui);
+    Section section() const override { return Section::settings; }
     void build() override;
     void update() override;
 
@@ -109,6 +112,7 @@ private:
 class StorageScreen : public Screen {
 public:
     explicit StorageScreen(Ui& ui);
+    Section section() const override { return Section::settings; }
     void build() override;
     void update() override;
 
