@@ -63,12 +63,12 @@ void Alerts::show(const DeviceMessage& alert)
     make_.text(card, title, 15, 13, 374, theme().strong, theme().ink, 2);
     make_.button(card, LV_SYMBOL_CLOSE, 398, 10, 40, 36, [this] { dismiss(); });
     const int width = known.help.empty() ? 418 : 296;
-    code_ = make_.text(card, "Error Code | " + alert.full_number(), 15, 60, width, theme().small, theme().caution);
+    code_ = make_.text(card, "Error code: " + alert.full_number(), 15, 60, width, theme().small, theme().caution);
     const bool print_paused = alert.from_monitoring() && state.active();
     add_text(card, known.text.empty() ? alert.text : known.text, width, 150);
     if (!known.help.empty()) {
         make_.qr_code(card, known.help, 325, 62, 100);
-        auto* caption = make_.text(card, "Fix Guide", 318, 177, 122, theme().small, theme().subtle);
+        auto* caption = make_.text(card, "Fix guide", 318, 177, 122, theme().small, theme().subtle);
         lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, 0);
     }
     if (print_paused) {
@@ -104,7 +104,7 @@ void Alerts::add_text(lv_obj_t* card, const std::string& text, int width, int he
 // Resume or stop.
 void Alerts::add_print_actions(lv_obj_t* card)
 {
-    make_.button(card, "Stop Print", 14, 239, 143, 41, [this] { stop(); });
+    make_.button(card, "Stop print", 14, 239, 143, 41, [this] { stop(); });
     resume_ = make_.button(card, "Resolved, Resume Printing", 167, 239, 267, 41, [this] { resume(); }, true);
 }
 
@@ -135,7 +135,7 @@ void Alerts::stop()
     layer_.close();
     code_ = resume_ = nullptr;
     // Not "Keep printing", because the print is paused.
-    layer_.warn("Stop print", "The print ends here and cannot be continued.", "Stop Print", [this] {
+    layer_.warn("Stop print", "The print ends here and cannot be continued.", "Stop print", [this] {
         if (ui_.printer().print(PrintAction::cancel)) dismiss();
     }, "Go back");
 }

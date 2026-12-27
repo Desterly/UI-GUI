@@ -49,14 +49,15 @@ public:
     const lv_font_t* font(const Face& face);
 
 private:
+    const std::string* find(const std::string& english) const;
     std::string locale_path(const std::string& code) const;
 
     std::string resources_;
     std::string additions_;
     std::string language_ = "en-GB";
-    // From English to the current language.
+    // From English to the current language. Texts from the printer are also listed in small letters.
     std::map<std::string, std::string> strings_;
-    // Texts of the form "Name | value" that were already put together.
+    // Texts that were already translated or put together.
     mutable std::map<std::string, std::string> composed_;
     // Read when first needed.
     std::map<std::string, std::map<std::string, std::string>> texts_;

@@ -77,6 +77,7 @@ private:
     // What the page is about at the moment.
     enum class Mode { none, recovery, active, complete };
     Mode mode() const;
+    Mode built_for_ = Mode::none;
     std::string headline() const;
     void update_times();
     void update_temperatures();

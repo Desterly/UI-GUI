@@ -34,6 +34,8 @@ private:
     void set_gauge(int index, const std::string& name, std::optional<int> value, std::optional<int> target);
     void update_slot(int index);
     std::string headline() const;
+    // The printer stopped with an error, and only a restart helps.
+    bool broken() const { return !state_.ready && !state_.fault.empty(); }
 
     // The messages were asked for since the printer became ready.
     bool asked_ = false;

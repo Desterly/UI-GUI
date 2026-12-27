@@ -102,8 +102,9 @@ lv_obj_t* Widgets::fitting_text(lv_obj_t* parent, const std::string& value, int 
     return label;
 }
 
-// Tries one font after the other, and then moves the letters closer together. The last resort are dots.
-void Widgets::fit(lv_obj_t* label) const
+// Tries one font after the other, and then moves the letters closer together. The last resort is a dot. A number at the
+// end stays, because it tells toolheads and fans apart.
+std::string Widgets::fit(lv_obj_t* label) const
 {
     const auto& data = data_of(label);
     const int room = lv_obj_get_style_width(label, LV_PART_MAIN);
@@ -117,6 +118,25 @@ void Widgets::fit(lv_obj_t* label) const
     lv_obj_set_style_text_letter_space(label, text_width(data.text, font) > room ? -1 : 0, 0);
     // The label keeps its height, and the text stays in the middle of it.
     lv_obj_set_style_pad_top(label, (lv_font_get_line_height(largest) - lv_font_get_line_height(font)) / 2, 0);
+
+    const auto space = data.text.rfind(' ');
+    const bool numbered = space != std::string::npos && space + 1 < data.text.size() &&
+                          data.text.find_first_not_of("0123456789", space + 1) == std::string::npos;
+    // A letter can have several bytes. All but the first have these two bits.
+    const auto continues = [](char byte) { return (byte & 0xC0) == 0x80; };
+    const auto too_wide = [&](const std::string& text) {
+        const auto letters = text.size() - static_cast<std::size_t>(std::count_if(text.begin(), text.end(), continues));
+        // Each letter is one pixel closer to the next.
+        return text_width(text, font) - static_cast<int>(letters) > room;
+    };
+    if (!numbered || !too_wide(data.text)) return data.text;
+    const auto number = data.text.substr(space);
+    std::string start = data.text.substr(0, space);
+    while (start.size() > 1 && too_wide(start + "." + number)) {
+        while (start.size() > 1 && continues(start.back())) start.pop_back();
+        start.pop_back();
+    }
+    return start + "." + number;
 }
 
 // Only for labels that were made by text().
@@ -134,8 +154,8 @@ void Widgets::set(lv_obj_t* label, const std::string& value) const
     auto& data = data_of(label);
     if (data.text == translated) return;
     data.text = translated;
-    if (data.largest) fit(label);
-    lv_label_set_text(label, data.text.c_str());
+    const auto shown = data.largest ? fit(label) : data.text;
+    lv_label_set_text(label, shown.c_str());
 }
 
 // "On" stands out, so that a list of switches can be read at a glance.
@@ -165,6 +185,18 @@ lv_obj_t* Widgets::button(lv_obj_t* parent, const std::string& title, int left, 
     lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_center(caption);
     on_click(object, std::move(action));
+    return object;
+}
+
+// The frame takes the place of the button's thin line, so nothing moves when the choice changes.
+lv_obj_t* Widgets::option(lv_obj_t* parent, const std::string& title, int left, int top, int width, int height,
+                          Click action, bool chosen) const
+{
+    auto* object = button(parent, title, left, top, width, height, std::move(action));
+    if (!chosen) return object;
+    set_background(object, theme().chosen);
+    lv_obj_set_style_border_color(object, lv_color_hex(theme().accent), 0);
+    lv_obj_set_style_border_width(object, 2, 0);
     return object;
 }
 

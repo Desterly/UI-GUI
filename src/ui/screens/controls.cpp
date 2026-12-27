@@ -12,9 +12,9 @@
 
 namespace {
 // The titles of the dialogs, and the shorter names on the page.
-constexpr const char* control_names[]{"Heated Bed Temp", "Printing Speed", "Fan Speed", "LED Strip"};
+constexpr const char* control_names[]{"Heated bed temperature", "Printing speed", "Fan speed", "LED strip"};
 constexpr const char* short_names[]{"Heated bed", "Print speed", "Fans", "LED strip"};
-constexpr const char* fan_names[]{"Main Cooling Fan Speed", "Assist Cooling Fan Speed", "Exhaust fan speed", "Recirculation fan speed"};
+constexpr const char* fan_names[]{"Main cooling fan speed", "Assist cooling fan speed", "Exhaust fan speed", "Recirculation fan speed"};
 
 // "0.4 mm", and the type if it is not the usual one.
 std::string nozzle_text(const ToolState& tool)
@@ -22,14 +22,14 @@ std::string nozzle_text(const ToolState& tool)
     if (!tool.nozzle_diameter) return "";
     char size[24];
     std::snprintf(size, sizeof size, "%.1f mm", *tool.nozzle_diameter);
-    return size + std::string(tool.nozzle_type == "high_flow" ? " | High flow" : "");
+    return size + std::string(tool.nozzle_type == "high_flow" ? ", high flow" : "");
 }
 
 // The same in half the space.
 std::string short_nozzle_text(const ToolState& tool)
 {
     const auto text = nozzle_text(tool);
-    return tool.nozzle_type == "high_flow" && text.size() > 3 ? text.substr(0, 3) + " High flow" : text;
+    return tool.nozzle_type == "high_flow" && text.size() > 3 ? text.substr(0, 3) + " high flow" : text;
 }
 
 // Where a toolhead is, with a color that points out a problem.
@@ -37,10 +37,10 @@ std::pair<const char*, uint32_t> place_text(const PrinterState& state, int index
 {
     const auto& tool = state.tools[index];
     using Place = ToolState::Place;
-    if (tool.moving) return {"Moving...", theme().accent};
+    if (tool.moving) return {"Moving...", theme().ink};
     if (tool.place == Place::lost) return {"Not in its dock", theme().caution};
-    if (state.is_active_tool(index) || tool.place == Place::carriage) return {"Attached", theme().accent};
-    return {"In its dock", theme().ink};
+    if (state.is_active_tool(index) || tool.place == Place::carriage) return {"Attached", theme().good};
+    return {"In its dock", theme().subtle};
 }
 
 // The target, if the heater is on.
@@ -53,7 +53,7 @@ void ControlsScreen::build()
     constexpr const char* tabs[]{"Temperature", "Toolheads", "Movement"};
     for (int index = 0; index < 3; ++index) {
         const auto tab = static_cast<Tab>(index);
-        make_.button(root_, tabs[index], 14 + index * 128, 10, 120, 42, [this, tab] {
+        make_.option(root_, tabs[index], 14 + index * 128, 10, 120, 42, [this, tab] {
             tab_ = tab;
             ui_.rebuild();
         }, tab == tab_);
@@ -78,18 +78,20 @@ lv_obj_t* ControlsScreen::build_cell(int index, const std::string& name, int hig
     return cell;
 }
 
-// Bed, speed, fan and light.
+// Bed, speed, fan and light. Each panel is one large button.
 void ControlsScreen::build_control()
 {
     constexpr int highest[]{120, 200, 100, 100};
     for (int index = 0; index < 4; ++index) {
         const auto control = static_cast<Control>(index);
-        auto* cell = build_cell(index, short_names[index], highest[index]);
-        buttons_[index] = make_.button(cell, "Set", 103, 61, 73, 40, [this, control] {
+        cells_[index] = build_cell(index, short_names[index], highest[index], [this, control] {
             if (control == Control::fan) ui_.open<FanScreen>();
             else if (control == Control::light) toggle_light();
             else adjust(control);
         });
+        details_[index] = make_.fitting_text(cells_[index], "", 103, 78, control == Control::light ? 78 : 58, theme().small, theme().subtle);
+        // The light switches at once, and the others open something.
+        if (control != Control::light) make_.text(cells_[index], LV_SYMBOL_RIGHT, 163, 78, 16, theme().small, theme().subtle);
     }
     // The light is only on or off, so its dial is just a frame.
     auto* frame = dials_[static_cast<int>(Control::light)];
@@ -117,7 +119,7 @@ void ControlsScreen::build_movement()
     constexpr const char* axes[]{"X", "Y", "Z"};
     for (int axis = 0; axis < 3; ++axis) {
         const int left = 14 + axis * 128;
-        make_.text(root_, axes[axis], left, 59, 20, theme().title, theme().accent);
+        make_.text(root_, axes[axis], left, 59, 20, theme().title, theme().subtle);
         values_[axis] = make_.text(root_, "", left + 24, 63, 96, theme().body, theme().ink);
         for (const int sign : {-1, 1}) {
             auto* button = make_.button(root_, "", sign < 0 ? left : left + 64, 91, 56, 60, [this, axis, sign] { jog(axis, sign * jog_step_ / 100.); });
@@ -129,7 +131,7 @@ void ControlsScreen::build_movement()
     constexpr int steps[]{10, 100, 1000};
     constexpr const char* names[]{"0.1 mm", "1 mm", "10 mm"};
     for (int index = 0; index < 3; ++index) {
-        make_.button(root_, names[index], 14 + index * 128, 163, 120, 50, [this, step = steps[index]] {
+        make_.option(root_, names[index], 14 + index * 128, 163, 120, 50, [this, step = steps[index]] {
             jog_step_ = step;
             ui_.rebuild();
         }, jog_step_ == steps[index]);
@@ -166,7 +168,10 @@ void ControlsScreen::update()
         Widgets::set_dial(dials_[1], state_.speed);
         Widgets::set_dial(dials_[2], state_.fan);
         tint_glyph(light_, state_.light == true ? theme().accent : theme().disabled);
-        for (auto* button : buttons_) Widgets::enable(button, state_.ready);
+        // What a tap is about, if the value alone does not say it.
+        make_.set(details_[0], !state_.bed_target ? "" : *state_.bed_target > 0 ? "of " + reading(state_.bed_target, "°") : "Off");
+        make_.set(details_[3], !state_.light ? "" : *state_.light ? "Turn off" : "Turn on");
+        for (auto* cell : cells_) Widgets::enable(cell, state_.ready);
         break;
     case Tab::toolheads:
         for (int tool = 0; tool < tool_count; ++tool) {
@@ -215,19 +220,17 @@ void ControlsScreen::jog(int axis, double distance)
     });
 }
 
-// Four fans with the top cover, and two without it.
+// Four fans with the top cover, and two without it. Each panel is one large button.
 void FanScreen::build()
 {
-    header("Fan Speed");
+    header("Fan speed");
     fan_count_ = state_.purifier == true ? 4 : 2;
     for (int fan = 0; fan < fan_count_; ++fan) {
-        auto* card = make_.panel(root_, 14 + 192 * (fan % 2), 57 + 92 * (fan / 2), 184, 86);
-        make_.text(card, fan_names[fan], 10, 5, 170, theme().small, theme().subtle);
-        dials_[fan] = make_.dial(card, 10, 29, 48, 0, 100);
-        values_[fan] = make_.text(card, "", 65, 39, 48, theme().strong, theme().ink);
-        make_.button(card, "Set", 114, 33, 62, 40, [this, fan] {
-            change(fan);
-        });
+        auto* card = make_.tile(root_, 14 + 192 * (fan % 2), 57 + 92 * (fan / 2), 184, 86, [this, fan] { change(fan); });
+        make_.fitting_text(card, fan_names[fan], 10, 4, 166, theme().small, theme().subtle);
+        dials_[fan] = make_.dial(card, 10, 26, 54, 0, 100);
+        values_[fan] = make_.text(card, "", 76, 39, 80, theme().title, theme().ink);
+        make_.text(card, LV_SYMBOL_RIGHT, 163, 44, 16, theme().small, theme().subtle);
     }
     cover_ = fan_count_ > 2 ? make_.text(root_, "", 14, 243, 376, theme().small, theme().subtle) : nullptr;
     notice(268, 14, 0, 2);
@@ -278,8 +281,8 @@ void FanScreen::update()
     if (cover_) {
         constexpr const char* modes[]{"Idle", "Cooling the chamber", "Warming the chamber", "Keeping the chamber warm"};
         const int mode = state_.purifier_mode.value_or(-1);
-        std::string text = std::string("Top Cover | ") + (mode >= 0 && mode < 4 ? modes[mode] : "Connected");
-        if (state_.filter_seconds) text += " | Filter used " + std::to_string(*state_.filter_seconds / 3600) + " h";
+        std::string text = std::string("Top cover: ") + (mode >= 0 && mode < 4 ? modes[mode] : "Connected");
+        if (state_.filter_seconds) text += ", filter used " + std::to_string(*state_.filter_seconds / 3600) + " h";
         make_.set(cover_, text);
     }
 }
@@ -290,8 +293,8 @@ bool FanScreen::leave()
     if (!introduced_) return true;
     introduced_ = false;
     if (state_.purifier != true || !state_.idle()) return true;
-    dialogs_.ask("Vibration Compensation", "The top cover changes how the printer vibrates. Calibrate again for the best print quality.",
-                 "Not now", [this] { ui_.back(); }, "Calibrate Now", [this] {
+    dialogs_.ask("Vibration compensation", "The top cover changes how the printer vibrates. Calibrate again for the best print quality.",
+                 "Not now", [this] { ui_.back(); }, "Calibrate now", [this] {
         ui_.open<CalibrationRunScreen>(std::vector<CalibrationTask>{CalibrationTask::vibration});
     });
     return false;
@@ -328,48 +331,74 @@ bool CoverGuideScreen::leave()
     return true;
 }
 
-// Everything that can be done with one toolhead.
+// The state at the top, what is mounted below it, and then what the toolhead can do.
 void ToolScreen::build()
 {
-    header("Toolhead " + std::to_string(tool_ + 1));
+    header(tool_title(tool_));
     dial_ = make_.dial(root_, 14, 57, 104, 0, 320);
     auto* degrees = make_.text(dial_, "°C", 0, 0, 104, theme().body, theme().subtle);
     Widgets::align_center(degrees);
     lv_obj_center(degrees);
-    temperature_ = make_.text(root_, "", 132, 57, 258, theme().title, theme().ink);
-    attached_ = make_.text(root_, "", 132, 88, 258, theme().strong, theme().ink);
-    nozzle_ = make_.text(root_, "", 132, 113, 258, theme().small, theme().subtle);
-    notice(141, 132);
-    make_.button(root_, "Nozzle temperature", 14, 171, 184, 42, [this] {
+    temperature_ = make_.text(root_, "", 132, 63, 258, theme().title, theme().ink);
+    place_ = make_.text(root_, "", 132, 96, 258, theme().strong, theme().ink);
+    notice(125, 132, 0, 2);
+    const auto fact = [this](const char* name, int left, Click open) {
+        auto* tile = make_.tile(root_, left, 169, 184, 46, std::move(open));
+        make_.fitting_text(tile, name, 12, 4, 140, theme().small, theme().subtle);
+        make_.text(tile, LV_SYMBOL_RIGHT, 162, 14, 16, theme().small, theme().subtle);
+        return make_.fitting_text(tile, "", 12, 21, 146, theme().strong, theme().ink);
+    };
+    filament_ = fact("Filament", 14, [this] { ui_.open<ProfileScreen>(tool_); });
+    nozzle_ = fact("Nozzle", 206, [this] { ui_.open<NozzleScreen>(tool_); });
+    make_.button(root_, "Set temperature", 14, 223, 184, 42, [this] {
         dialogs_.number("Nozzle temperature", {state_.tools[tool_].target.value_or(0),
                                                printer_.minimum_tool_temperature(tool_), 300, 5, " °C", {5, 20, 50}},
                         [this](int value) { report(printer_.heat_tool(tool_, value)); });
     });
-    make_.button(root_, "Filament profile", 206, 171, 184, 42, [this] { ui_.open<ProfileScreen>(tool_); });
-    make_.button(root_, "Attach", 14, 219, 184, 42, [this] {
-        dialogs_.confirm("Attach toolhead", "Pick up the selected toolhead?", "Attach",
-                         [this] { report(printer_.tool_action(tool_, true)); });
-    });
-    make_.button(root_, "Park", 206, 219, 184, 42, [this] {
-        dialogs_.confirm("Park toolhead", "Return the selected toolhead to its dock?", "Park",
-                         [this] { report(printer_.tool_action(tool_, false)); });
-    });
-    make_.button(root_, "Extrude", 14, 267, 120, 42, [this] { report(printer_.extrude(tool_, false)); });
-    make_.button(root_, "Retract", 142, 267, 120, 42, [this] { report(printer_.extrude(tool_, true)); });
-    make_.button(root_, "Nozzle info", 270, 267, 120, 42, [this] { ui_.open<NozzleScreen>(tool_); });
+    move_ = make_.button(root_, "Attach", 206, 223, 184, 42, [this] { move(); });
+    make_.button(root_, "Extrude", 14, 272, 184, 42, [this] { report(printer_.extrude(tool_, false)); });
+    make_.button(root_, "Retract", 206, 272, 184, 42, [this] { report(printer_.extrude(tool_, true)); });
+}
+
+// Neither in its dock nor on the carriage, so only the user can tell what should happen.
+bool ToolScreen::astray() const
+{
+    return state_.tools[tool_].place == ToolState::Place::lost && !state_.is_active_tool(tool_);
+}
+
+bool ToolScreen::attached() const
+{
+    return state_.is_active_tool(tool_) || state_.tools[tool_].place == ToolState::Place::carriage;
+}
+
+// Picks the toolhead up, or returns it to its dock.
+void ToolScreen::move()
+{
+    const auto go = [this](bool pick_up) { return [this, pick_up] { report(printer_.tool_action(tool_, pick_up)); }; };
+    if (astray()) {
+        dialogs_.ask("Toolhead not in its dock", "Attach it to the carriage, or return it to its dock?", "Park", go(false), "Attach", go(true));
+    } else if (attached()) {
+        dialogs_.confirm("Park toolhead", "Return this toolhead to its dock?", "Park", go(false));
+    } else {
+        dialogs_.confirm("Attach toolhead", "Pick up this toolhead?", "Attach", go(true));
+    }
 }
 
 // Also points out a toolhead that is neither in its dock nor on the carriage.
 void ToolScreen::update()
 {
     const auto& tool = state_.tools[tool_];
-    make_.set(temperature_, reading(tool.temperature, "°") + " / " + reading(tool.target, "°C"));
+    make_.set(temperature_, reading(tool.temperature, "°") + (tool.target.value_or(0) > 0 ? " of " + reading(tool.target, "°") : ""));
     Widgets::set_dial(dial_, tool.temperature, wanted(tool.target));
     const auto [place, color] = place_text(state_, tool_);
-    make_.set(attached_, place);
-    Widgets::set_text_color(attached_, color);
+    make_.set(place_, place);
+    Widgets::set_text_color(place_, color);
+    make_.set_caption(move_, astray() ? "Attach or park" : attached() ? "Park" : "Attach");
+    const auto& slot = state_.filament[tool_];
+    const bool known = !slot.material.empty() && slot.material != "NONE";
+    make_.set(filament_, slot.loaded == false ? "Empty" : known ? filament_name(slot) : slot.loaded ? "Unknown" : "--");
     const auto nozzle = nozzle_text(tool);
-    make_.set(nozzle_, nozzle.empty() ? "Nozzle size not reported" : "Nozzle " + nozzle);
+    make_.set(nozzle_, nozzle.empty() ? "Not reported" : nozzle);
 }
 
 // Starts with what the printer has on record.
@@ -386,13 +415,13 @@ void NozzleScreen::build()
     static constexpr double diameters[]{0.2, 0.4, 0.6, 0.8};
     static constexpr const char* sizes[]{"0.2 mm", "0.4 mm", "0.6 mm", "0.8 mm"};
     for (int index = 0; index < 4; ++index) {
-        make_.button(root_, sizes[index], 14 + 96 * index, 96, 88, 48, [this, index] {
+        make_.option(root_, sizes[index], 14 + 96 * index, 96, 88, 48, [this, index] {
             diameter_ = diameters[index];
             ui_.rebuild();
         }, diameter_ == diameters[index]);
     }
     const auto flow = [this](const char* title, int left, int width, bool high) {
-        make_.button(root_, title, left, 156, width, 48, [this, high] {
+        make_.option(root_, title, left, 156, width, 48, [this, high] {
             high_flow_ = high;
             ui_.rebuild();
         }, high_flow_ == high);

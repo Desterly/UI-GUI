@@ -42,10 +42,10 @@ void FilesScreen::build()
     if (choosing_) {
         remove_ = make_.button(root_, "Delete", 14, 10, 100, 42, [this] { remove_chosen(); });
         export_ = make_.button(root_, "Export to USB", 122, 10, 146, 42, [this] { export_chosen(); });
-        make_.button(root_, "Done", 276, 10, 114, 42, [this] { set_choosing(false); }, true);
+        make_.button(root_, "Cancel", 276, 10, 114, 42, [this] { set_choosing(false); });
     } else {
-        make_.button(root_, "Local", 14, 10, 86, 42, [this] { select(false); }, !usb_);
-        make_.button(root_, "USB", 108, 10, 86, 42, [this] { select(true); }, usb_);
+        make_.option(root_, "Printer", 14, 10, 86, 42, [this] { select(false); }, !usb_);
+        make_.option(root_, "USB", 108, 10, 86, 42, [this] { select(true); }, usb_);
         make_.button(root_, LV_SYMBOL_REFRESH, 242, 10, 52, 42, [this] { printer_.query(Query::files); });
         auto* pick = make_.button(root_, "Select", 302, 10, 88, 42, [this] { set_choosing(true); });
         Widgets::enable(pick, !usb_);
@@ -68,7 +68,7 @@ std::string FilesScreen::hint() const
             return "Exporting " + std::to_string(storage.done + 1) + " of " + std::to_string(storage.total) + "...";
         }
     }
-    if (choosing_) return std::to_string(chosen_.size()) + " selected";
+    if (choosing_) return chosen_.empty() ? "Tap the files to delete or export." : std::to_string(chosen_.size()) + " selected";
     const auto count = std::count_if(state_.files.begin(), state_.files.end(),
                                      [this](const FileEntry& file) { return is_on_usb(file.path) == usb_; });
     return count ? std::to_string(count) + (count == 1 ? " file" : " files") : "";
@@ -111,7 +111,7 @@ void FilesScreen::turn_page(int direction)
 void FilesScreen::remove_chosen()
 {
     const auto count = chosen_.size();
-    dialogs_.warn("Delete files", "Delete " + std::to_string(count) + (count == 1 ? " file" : " files") + " from local storage?", "Delete",
+    dialogs_.warn("Delete files", "Delete " + std::to_string(count) + (count == 1 ? " file" : " files") + " from the printer?", "Delete",
                      [this] {
         const bool accepted = printer_.remove_files(chosen_files());
         if (accepted) set_choosing(false);
@@ -241,7 +241,7 @@ void FilesScreen::fill()
     }
     if (!count) {
         make_.text(list_, !state_.connected ? "Waiting for printer" : state_.files_pending ? "Loading files..." :
-                          !state_.files_error.empty() ? state_.files_error : usb_ ? "No USB files found" : "No local files found",
+                          !state_.files_error.empty() ? state_.files_error : usb_ ? "No print files on a USB drive" : "No files yet. Send one from your slicer, or connect a USB drive.",
                    12, 14, 340, theme().body, theme().subtle, 3);
     }
     for (auto* widget : {previous_, page_label_, following_}) Widgets::show(widget, pages_ > 1);
@@ -258,19 +258,18 @@ FileScreen::FileScreen(Ui& ui, std::string path)
 // The preview on the left and the details next to it.
 void FileScreen::build()
 {
-    header("File detail");
+    header(file_title(draft_->path()));
     auto* card = make_.panel(root_, 14, 57, 452, 141);
     thumbnail_.build(make_, card, 8, 9, 151, 123);
     thumbnail_.show(make_, draft_->plate());
-    make_.text(card, file_name(draft_->path()), 171, 11, 270, theme().strong, theme().ink, 2);
-    for (int index = 0; index < 3; ++index) {
-        details_[index] = make_.text(card, "", 171, 62 + 23 * index, 270, theme().small,
-                                     index == 2 ? theme().ink : theme().subtle);
-    }
+    // How long it takes is what people look for first.
+    details_[2] = make_.text(card, "", 175, 12, 266, theme().strong, theme().ink, 2);
+    details_[1] = make_.text(card, "", 175, 62, 266, theme().body, theme().ink, 2);
+    details_[0] = make_.text(card, "", 175, 111, 266, theme().small, theme().subtle);
     previous_ = following_ = plate_ = nullptr;
     if (draft_->package()) build_plate_selector();
     notice(238);
-    if (draft_->on_usb()) make_.button(root_, "Copy to local", 14, 259, 162, 47, [this] { copy_to_local(); });
+    if (draft_->on_usb()) make_.button(root_, "Copy to printer", 14, 259, 162, 47, [this] { copy_to_local(); });
     else make_.button(root_, "Delete", 14, 259, 142, 47, [this] { remove(); });
     next_ = make_.button(root_, "Next", 322, 259, 144, 47, [this] { next(); }, true);
 }
@@ -279,7 +278,7 @@ void FileScreen::build()
 void FileScreen::build_plate_selector()
 {
     previous_ = make_.button(root_, LV_SYMBOL_LEFT, 179, 202, 54, 33, [this] { step_plate(-1); });
-    plate_ = make_.text(root_, "", 246, 211, 146, theme().small, theme().accent);
+    plate_ = make_.text(root_, "", 246, 211, 146, theme().small, theme().ink);
     Widgets::align_center(plate_);
     following_ = make_.button(root_, LV_SYMBOL_RIGHT, 405, 202, 60, 33, [this] { step_plate(1); });
 }
@@ -287,7 +286,7 @@ void FileScreen::build_plate_selector()
 // Files on a drive cannot be printed directly.
 std::string FileScreen::hint() const
 {
-    return draft_->on_usb() ? "The file is copied to local storage when the print starts." : "";
+    return draft_->on_usb() ? "The file is copied to the printer when the print starts." : "";
 }
 
 // Fills in the details as they arrive, and closes the page once its file has been deleted.
@@ -303,7 +302,7 @@ void FileScreen::update()
         const auto count = draft_->plates().size();
         make_.set(plate_, plate ? "Plate " + std::to_string(plate->number) : "");
         make_.set(details_[0], !plate ? (draft_->error().empty() ? "Reading build plates..." : "") :
-                               plate->material.empty() ? "Sliced print package" : "Filament | " + plate->material);
+                               plate->material.empty() ? "Sliced print package" : plate->material);
         make_.set(details_[1], plate ? std::to_string(count) + (count == 1 ? " build plate" : " build plates") : "");
         make_.set(details_[2], draft_->error());
         Widgets::enable(previous_, draft_->can_step_plate(-1));
@@ -311,12 +310,12 @@ void FileScreen::update()
     } else {
         const auto& file = state_.file;
         const bool pending = file.path != draft_->path() || file.pending;
-        std::string filament = file.material.empty() ? "" : "Filament | " + file.material;
-        if (file.grams) filament += (filament.empty() ? "" : " | ") + std::to_string(static_cast<int>(*file.grams + .5)) + " g";
-        make_.set(details_[0], pending ? "Reading print metadata..." : file.slicer.empty() ? "Slicer not reported" : file.slicer);
+        std::string filament = file.material;
+        if (file.grams) filament += (filament.empty() ? "" : ", ") + std::to_string(static_cast<int>(*file.grams + .5)) + " g";
+        make_.set(details_[0], pending ? "Reading the file..." : file.slicer.empty() ? "Slicer not reported" : file.slicer);
         make_.set(details_[1], pending ? "" : filament);
         make_.set(details_[2], !draft_->error().empty() ? draft_->error() :
-                  !pending && file.seconds ? "Estimated time | " + duration(*file.seconds) : "");
+                  !pending && file.seconds ? "Takes about " + duration(*file.seconds) : pending ? "" : "Print time not reported");
     }
     Widgets::set_text_color(details_[2], draft_->error().empty() ? theme().ink : theme().caution);
     Widgets::enable(next_, draft_->ready());
@@ -335,7 +334,7 @@ void FileScreen::next()
     if (!draft_->ready()) return;
     if (draft_->slots().empty()) {
         // Every file from a slicer for this printer names its filaments.
-        dialogs_.confirm("Unrecognized Gcode type", "This file does not say which filaments it needs, so it may not be made for this "
+        dialogs_.confirm("Unknown kind of file", "This file does not say which filaments it needs, so it may not be made for this "
                          "printer. The print can fail or damage the printer. Continue anyway?", "Continue",
                          [this] { ui_.open<JobOptionsScreen>(draft_); });
         return;
@@ -348,7 +347,7 @@ void FileScreen::next()
     // It cannot be matched with the file like this.
     dialogs_.ask("Filament not recognized", "The printer does not know which filament is in toolhead " +
                  std::to_string(unknown - state_.filament.begin() + 1) + ". Say what it is, so that it can be matched with this file.",
-                 "Skip", [this] { ui_.open<MappingScreen>(draft_); }, "Edit Now", [this] { ui_.open<JobFilamentScreen>(draft_); });
+                 "Skip", [this] { ui_.open<MappingScreen>(draft_); }, "Edit now", [this] { ui_.open<JobFilamentScreen>(draft_); });
 }
 
 // Copies the file without printing it.

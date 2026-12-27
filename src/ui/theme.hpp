@@ -39,10 +39,15 @@ struct Theme {
     uint32_t subtle;
     uint32_t disabled;
 
-    // The main button, what is selected, and the hand of a dial. `on_accent` is for text on it.
+    // The main button and the hand of a dial. `on_accent` is for text on it. A page is easiest to read when only one
+    // thing on it is filled with this color.
     uint32_t accent;
     uint32_t accent_pressed;
     uint32_t on_accent;
+    // Behind the chosen one of several options, and behind the open page in the menu. Both are also marked with a line
+    // in the accent color, so that they do not look like something to press.
+    uint32_t chosen;
+    uint32_t menu_chosen;
     // Actions that cannot be taken back.
     uint32_t danger;
     uint32_t danger_pressed;

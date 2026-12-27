@@ -78,7 +78,7 @@ void draw_dial(lv_event_t* event)
     if (!dial.small) {
         for (int mark = 0; mark <= marks; ++mark) {
             const bool major = mark % 5 == 0;
-            spoke(scale_start + mark * scale_sweep / marks, radius - 7, radius - (major ? 16 : 11), major ? 2 : 1,
+            spoke(scale_start + mark * scale_sweep / marks, radius - 5, radius - (major ? 13 : 9), major ? 2 : 1,
                   major ? theme().ink : theme().disabled);
         }
     }
@@ -86,7 +86,7 @@ void draw_dial(lv_event_t* event)
     lv_draw_arc_dsc_t ring;
     lv_draw_arc_dsc_init(&ring);
     ring.center = center;
-    ring.radius = static_cast<uint16_t>(dial.small ? radius * 4 / 5 : radius - 18);
+    ring.radius = static_cast<uint16_t>(dial.small ? radius * 4 / 5 : radius - 15);
     ring.width = dial.small ? radius / 5 : 5;
     ring.start_angle = scale_start;
     ring.end_angle = scale_start + scale_sweep;
@@ -99,7 +99,7 @@ void draw_dial(lv_event_t* event)
     }
     if (dial.target) {
         const int outer = dial.small ? radius * 9 / 10 : radius - 4;
-        const int inner = dial.small ? radius / 2 : radius - 26;
+        const int inner = dial.small ? radius / 2 : radius - 23;
         spoke(scale_start + *dial.target * scale_sweep / 100, outer, inner, 3, theme().target);
     }
 }

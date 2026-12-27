@@ -40,7 +40,8 @@ void HomeScreen::build()
     for (int index = 0; index < 3; ++index) build_gauge(index, highest[index]);
     for (int index = 0; index < tool_count; ++index) build_filament(index);
     action_ = make_.button(root_, "Choose a file", 14, 250, 376, 58, [this] {
-        if (has_job(state_)) ui_.open<PrintScreen>();
+        if (broken()) report(printer_.restart_klipper());
+        else if (has_job(state_)) ui_.open<PrintScreen>();
         else ui_.restart_at<FilesScreen>();
     }, true);
 }
@@ -50,8 +51,7 @@ void HomeScreen::build_gauge(int index, int high)
     auto& gauge = gauges_[index];
     const int left = 14 + 128 * index;
     gauge.dial = make_.dial(root_, left, 47, 116, 0, high);
-    // Three digits need a smaller font to stay inside the ring.
-    gauge.value = make_.fitting_text(gauge.dial, "", 0, 0, 64, theme().large, theme().ink);
+    gauge.value = make_.fitting_text(gauge.dial, "", 0, 0, 78, theme().large, theme().ink);
     Widgets::align_center(gauge.value);
     lv_obj_center(gauge.value);
     gauge.name = make_.fitting_text(root_, "", left, 165, 116, theme().small, theme().subtle);
@@ -95,7 +95,9 @@ void HomeScreen::update()
     const int tool = std::max(shown_tool(state_), 0);
     set_gauge(1, tool_title(tool), state_.tools[tool].temperature, state_.tools[tool].target);
     set_gauge(2, "Chamber", state_.chamber, {});
-    make_.set_caption(action_, state_.recovery == true ? "Recover" : has_job(state_) ? "Details" : "Choose a file");
+    make_.set_caption(action_, broken() ? "Restart Klipper" : state_.recovery == true ? "Continue print" :
+                               has_job(state_) ? "Details" : "Choose a file");
+    Widgets::enable(action_, state_.ready || broken());
     for (int index = 0; index < tool_count; ++index) update_slot(index);
 }
 

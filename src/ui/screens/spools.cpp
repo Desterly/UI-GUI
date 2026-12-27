@@ -21,7 +21,7 @@ std::string rounded(double value) { return std::to_string(std::lround(value)); }
 std::string numbered(int id) { return "#" + std::to_string(id); }
 
 // Brand and number, or only the number.
-std::string origin(const Spool& spool) { return (spool.brand.empty() ? "" : spool.brand + " | ") + numbered(spool.id); }
+std::string origin(const Spool& spool) { return (spool.brand.empty() ? "" : spool.brand + " ") + numbered(spool.id); }
 
 // How full a spool is, in percent. Unknown weights show an empty bar.
 int fill_level(const Spool& spool)
@@ -69,11 +69,11 @@ void SpoolmanScreen::build()
         auto* detail = make_.text(root_, "Check that the Spoolman server is on and connected to the network.", 34, 146, 336,
                                   theme().body, theme().subtle, 2);
         for (auto* label : {title, detail}) Widgets::align_center(label);
-        make_.button(root_, "Try Again", 91, 215, 220, 56, [this] { printer_.query(Query::spoolman); }, true);
+        make_.button(root_, "Try again", 91, 215, 220, 56, [this] { printer_.query(Query::spoolman); }, true);
         return;
     }
     make_.button(root_, LV_SYMBOL_REFRESH, 220, 10, 52, 38, [this] { printer_.query(Query::spoolman); });
-    make_.button(root_, "All Spools", 280, 10, 110, 38, [this] { ui_.open<SpoolsScreen>(); });
+    make_.button(root_, "All spools", 280, 10, 110, 38, [this] { ui_.open<SpoolsScreen>(); });
     for (int tool = 0; tool < tool_count; ++tool) {
         auto& view = cards_[tool];
         auto* card = make_.tile(root_, 14 + 96 * tool, 56, 88, 230, [this, tool] {
@@ -124,22 +124,22 @@ SpoolsScreen::SpoolsScreen(Ui& ui, int tool) : Screen(ui), tool_(tool) { printer
 // The buttons at the top depend on whether there is something to match.
 void SpoolsScreen::build()
 {
-    header(tool_ < 0 ? "Spools" : "Choose a Spool", tool_ < 0);
+    header(tool_ < 0 ? "Spools" : "Choose a spool", tool_ < 0);
     if (tool_ >= 0) {
         const bool new_tag = state_.has_new_tag(tool_);
-        to_right(make_.text(root_, tool_title(tool_) + (new_tag ? " | New tag" : ""), 214, 20, 176, theme().small,
+        to_right(make_.text(root_, tool_title(tool_) + (new_tag ? ", new tag" : ""), 214, 20, 176, theme().small,
                             new_tag ? theme().caution : theme().subtle));
     }
     const auto refresh = [this] { printer_.query(Query::spools); };
     has_matches_ = tool_ >= 0 && !matching_spools(state_.spoolman.spools, state_.filament[tool_].material, {}).empty();
     if (has_matches_) {
-        make_.button(root_, "Best Matches", 14, 57, 128, 40, [this] { show_matches(true); }, matches_);
-        make_.button(root_, "All", 150, 57, 112, 40, [this] { show_matches(false); }, !matches_);
+        make_.option(root_, "Best matches", 14, 57, 128, 40, [this] { show_matches(true); }, matches_);
+        make_.option(root_, "All", 150, 57, 112, 40, [this] { show_matches(false); }, !matches_);
         make_.button(root_, "Refresh", 270, 57, 120, 40, refresh);
     } else if (tool_ >= 0) {
         make_.button(root_, "Refresh", 14, 57, 184, 40, refresh);
         // For filament that is not in Spoolman.
-        make_.button(root_, "Enter by Hand", 206, 57, 184, 40, [this] { ui_.open<ProfileScreen>(tool_); });
+        make_.button(root_, "Enter by hand", 206, 57, 184, 40, [this] { ui_.open<ProfileScreen>(tool_); });
     } else {
         make_.button(root_, "Refresh", 14, 57, 376, 40, refresh);
     }
@@ -208,7 +208,7 @@ void SpoolsScreen::add_row(int index, const Spool& spool)
     const int user = state_.spoolman.can_link() ? user_of(spool.id) : -1;
     const bool active = !state_.spoolman.can_link() && state_.spoolman.active == spool.id;
     to_right(make_.text(row, user >= 0 ? tool_title(user) : active ? "In use" : spool.last_used.empty() ? "Unused" : spool.last_used,
-                        width - 140, 28, 110, theme().small, user >= 0 || active ? theme().accent : theme().subtle));
+                        width - 140, 28, 110, theme().small, user >= 0 || active ? theme().ink : theme().subtle));
     make_.text(row, LV_SYMBOL_RIGHT, width - 24, 17, 18, theme().small, theme().subtle);
 }
 
@@ -254,7 +254,7 @@ void SpoolsScreen::choose(int id)
     const bool linking = !tag.empty() && !spool->has_tag(tag);
     if (linking) message += " The tag is linked to it, so the printer recognizes this spool next time.";
     if (const int user = user_of(id); user >= 0 && user != tool_) message += " It is also set on " + tool_title(user) + ".";
-    dialogs_.confirm(linking ? "Link this tag?" : "Use this spool?", message, linking ? "Link and Use" : "Use Spool", [this, id] {
+    dialogs_.confirm(linking ? "Link this tag?" : "Use this spool?", message, linking ? "Link and use" : "Use spool", [this, id] {
         const bool accepted = printer_.assign_spool(tool_, id);
         report(accepted);
         // The page before shows how it goes on.
@@ -290,7 +290,7 @@ void SpoolScreen::build()
         make_.heading(card, spool->title(), 68, 8, 226);
         to_right(make_.text(card, numbered(id), 300, 13, 64, theme().body, theme().subtle));
         auto kind = spool->brand;
-        const auto add = [&kind](const std::string& part) { if (!part.empty()) kind += (kind.empty() ? "" : " | ") + part; };
+        const auto add = [&kind](const std::string& part) { if (!part.empty()) kind += (kind.empty() ? "" : ", ") + part; };
         add(spool->material);
         if (spool->diameter) {
             char text[16];
@@ -300,7 +300,7 @@ void SpoolScreen::build()
         make_.text(card, kind, 68, 40, 296, theme().body, theme().subtle);
         make_.text(card, weight_left(*spool), 68, 67, 130, theme().strong, weight_color(*spool));
         std::string rest = spool->full_grams ? "of " + rounded(*spool->full_grams) + " g" : "";
-        if (spool->meters) rest += (rest.empty() ? "" : " | ") + ("about " + rounded(*spool->meters) + " m");
+        if (spool->meters) rest += (rest.empty() ? "" : ", ") + ("about " + rounded(*spool->meters) + " m");
         to_right(make_.text(card, rest, 198, 70, 166, theme().small, theme().subtle));
         show_level(make_.meter(card, 68, 97, 296, 11), *spool);
         make_.text(card, spool->last_used.empty() ? "Never used" : "Last used " + spool->last_used, 68, 120, 160, theme().small, theme().subtle);
@@ -311,8 +311,8 @@ void SpoolScreen::build()
     }
     notice(241);
     if (tool_ >= 0) {
-        make_.button(root_, id > 0 ? "Change Spool" : "Choose Spool", 14, 262, 184, 48, [this] { ui_.open<SpoolsScreen>(tool_); }, true);
-        auto* remove = make_.button(root_, "Remove Spool", 206, 262, 184, 48, [this] {
+        make_.button(root_, id > 0 ? "Change spool" : "Choose spool", 14, 262, 184, 48, [this] { ui_.open<SpoolsScreen>(tool_); }, true);
+        auto* remove = make_.button(root_, "Remove spool", 206, 262, 184, 48, [this] {
             const bool tagged = !state_.filament[tool_].tag.empty();
             dialogs_.confirm("Remove this spool?", "Its use is not counted anymore on " + tool_title(tool_) + "." +
                              (tagged ? " The tag is also unlinked in Spoolman, so the printer will not recognize it." : ""),
@@ -320,7 +320,7 @@ void SpoolScreen::build()
         });
         Widgets::enable(remove, id > 0);
     } else if (!state_.spoolman.can_link()) {
-        auto* use = make_.button(root_, state_.spoolman.active == id_ ? "In Use" : "Use This Spool", 14, 262, 376, 48,
+        auto* use = make_.button(root_, state_.spoolman.active == id_ ? "In use" : "Use this spool", 14, 262, 376, 48,
                                  [this] { report(printer_.activate_spool(id_)); }, true);
         Widgets::enable(use, state_.spoolman.active != id_);
     }

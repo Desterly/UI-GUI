@@ -39,6 +39,9 @@ public:
     // A button with a text or a symbol. `primary` is for the main action of a page.
     lv_obj_t* button(lv_obj_t* parent, const std::string& title, int left, int top, int width, int height,
                      Click on_click, bool primary = false) const;
+    // A button that is one of several options. The chosen one has a frame instead of the fill of a main button.
+    lv_obj_t* option(lv_obj_t* parent, const std::string& title, int left, int top, int width, int height, Click on_click,
+                     bool chosen) const;
     // A panel that can be tapped, for lists and cards. `chosen` outlines it.
     lv_obj_t* tile(lv_obj_t* parent, int left, int top, int width, int height, Click on_click, bool chosen = false) const;
     // A small patch in the color of a filament. Its outline shows it on any background.
@@ -106,8 +109,8 @@ public:
     static const std::string& shown_text(lv_obj_t* label);
 
 private:
-    // Finds the font for a label of fitting_text().
-    void fit(lv_obj_t* label) const;
+    // Finds the font for a label of fitting_text(). Returns what to show, which is shorter if no font is small enough.
+    std::string fit(lv_obj_t* label) const;
     // Like on_click(), for any other event.
     static void on_event(lv_obj_t* widget, lv_event_code_t code, Click action);
 

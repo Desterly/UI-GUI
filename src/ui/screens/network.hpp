@@ -41,6 +41,8 @@ private:
     WifiStatus status_;
     bool filled_ = false;
     lv_obj_t* link_ = nullptr;
+    lv_obj_t* scan_ = nullptr;
+    lv_obj_t* disconnect_ = nullptr;
     lv_obj_t* compatible_ = nullptr;
     lv_obj_t* power_ = nullptr;
     lv_obj_t* list_ = nullptr;

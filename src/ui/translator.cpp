@@ -5,6 +5,7 @@
 #include "util/json.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <iterator>
 #include <unistd.h>
 
@@ -44,7 +45,7 @@ constexpr Alias aliases[]{
     {"Filament loaded", "filament_auto_load_finish"},
     {"Filament setup", "config_filament"},
     {"Forget saved network?", "delete_wifi_tip"},
-    {"Heating Nozzle", "nozzle_heating"},
+    {"Heating nozzle", "nozzle_heating"},
     {"High flow", "high_flow"},
     {"Standard", "standard_flow"},
     {"Homing", "homing"},
@@ -57,7 +58,6 @@ constexpr Alias aliases[]{
      "Continue anyway?", "gcode_file_unknown_tip"},
     {"Resume", "recover"},
     {"Insert a USB drive first", "insert_usb"},
-    {"Job complete", "completed"},
     {"Load filament", "load_material"},
     {"Loading", "auto_filament_loading"},
     {"Loading filament", "auto_loading_filament"},
@@ -66,9 +66,10 @@ constexpr Alias aliases[]{
     {"Measuring motor resonance", "motor_denoising"},
     {"Measuring vibration", "calibrating_vibration"},
     {"Measuring toolhead offset", "extruder_cali"},
-    {"No USB files found", "empty_gcode_file"},
-    {"No local files found", "empty_gcode_file"},
-    {"No device messages", "msg_empty"},
+    {"No print files on a USB drive", "empty_gcode_file"},
+    {"No files yet. Send one from your slicer, or connect a USB drive.", "empty_gcode_file"},
+    {"No firmware file found", "empty_upgrade_file"},
+    {"No messages. When something needs your attention, it is listed here.", "msg_empty"},
     {"No filament loaded", "not_filament"},
     {"Nozzle temperature", "nozzle_temp"},
     {"Password", "wifi_password"},
@@ -100,8 +101,7 @@ constexpr Alias aliases[]{
     {"Unloading filament", "filament_unloading"},
     {"Unloading failed", "unload_filament_fail"},
     {"Unload filament", "unload"},
-    {"Turn on", "open"},
-    {"Turn off", "close"},
+    {"Turn on", "enable"},
     {"This can affect the quality of the print.", "lower_fan_speed_tip"},
     {"Less air passes through the filter then.", "lower_inner_fan_speed_tip"},
     {"The chamber is very warm, which can clog the extruder. Resume?", "cavity_temp_high"},
@@ -112,14 +112,13 @@ constexpr Alias aliases[]{
     {"Put lithium grease on the 3 steel balls of each toolhead.", "add_grease_tip"},
     {"Wipe the contact pins of all toolheads and of the carriage with the cloth that came with the printer.", "clean_pogo_tip"},
     {"Export to USB", "export_to_usb"},
-    {"Close Root Access", "close_open_root"},
-    {"Maximum Compatibility", "wifi_compatible"},
-    {"Calibrate Now", "go_calibrate"},
+    {"Close root access", "close_open_root"},
+    {"Maximum compatibility", "wifi_compatible"},
+    {"Calibrate now", "go_calibrate"},
     {"Print cancelled", "print_cancelled"},
     {"Select the toolheads to unload.", "select_nozzle_unload_tip"},
     {"Temperature", "temperature"},
-    {"Screen Timeout", "close_screen_timeout"},
-    {"Estimated time", "estimated"},
+    {"Screen timeout", "close_screen_timeout"},
     {"Cooling nozzle", "extruder_cooling"},
     {"Use motor vibration compensation", "motor_denoise"},
     {"Disconnected", "disconnected"},
@@ -127,7 +126,22 @@ constexpr Alias aliases[]{
     {"Print speed", "print_speed"},
     {"Fans", "wind"},
     {"LED strip", "light"},
-    {"Choose a file", "select_file"}};
+    {"Choose a file", "select_file"},
+    {"Messages", "device_assist"},
+    {"Printer", "local"},
+    {"Try again", "retry"},
+    {"Print again", "reprint"},
+    {"Continue print", "recover"},
+    {"Load by hand", "manual_load"},
+    {"Install from a file", "local_upgrade"},
+    {"Detection sensitivity", "sensitivity_tip"}};
+
+// The same text in small letters. This interface and the installed files do not always agree on capitals.
+std::string lowered(std::string text)
+{
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+    return text;
+}
 
 // The installed font that has the letters of a language, or null when the fonts of the theme have them.
 const char* font_file(const std::string& language)
@@ -190,6 +204,7 @@ void Translator::select(const std::string& code)
         // Strings with placeholders are built differently here, so they stay in English.
         if (source.empty() || translated.empty() || translated.find('%') != std::string::npos) continue;
         strings_.emplace(source, translated);
+        strings_.emplace(lowered(source), translated);
     }
     for (const auto& alias : aliases) {
         const auto translated = json::text(json::get(local.get(), alias.key));
@@ -231,21 +246,32 @@ Translator::Explanation Translator::explain(const std::string& number, bool main
     return {entry.substr(0, split), entry.substr(split + 1), find(texts(mainland ? "qr_url_zh" : "qr_url_en"))};
 }
 
-// Looks up the whole text, and then the parts between bars, such as in "Filament | PLA".
+// Null if there is none for this text.
+const std::string* Translator::find(const std::string& english) const
+{
+    auto found = strings_.find(english);
+    if (found == strings_.end()) found = strings_.find(lowered(english));
+    return found == strings_.end() ? nullptr : &found->second;
+}
+
+// Looks up the whole text, and then the parts of texts like "Estimated time: 2 h" or "Toolhead 1, new tag".
 const std::string& Translator::translate(const std::string& english) const
 {
-    const auto found = strings_.find(english);
-    if (found != strings_.end()) return found->second;
-    if (strings_.empty() || english.find(" | ") == std::string::npos) return english;
-    // "Name | value": each part by itself.
+    if (strings_.empty() || english.empty()) return english;
     const auto known = composed_.find(english);
     if (known != composed_.end()) return known->second;
     std::string result;
-    for (std::size_t start = 0; start <= english.size();) {
-        const auto end = std::min(english.find(" | ", start), english.size());
-        const auto part = strings_.find(english.substr(start, end - start));
-        result += (start ? " | " : "") + (part == strings_.end() ? english.substr(start, end - start) : part->second);
-        start = end + 3;
+    if (const auto* whole = find(english)) {
+        result = *whole;
+    } else {
+        for (std::size_t start = 0; start < english.size();) {
+            auto end = std::min(english.find(": ", start), english.find(", ", start));
+            end = std::min(end, english.size());
+            const auto part = english.substr(start, end - start);
+            const auto* meaning = find(part);
+            result += (meaning ? *meaning : part) + english.substr(end, 2);
+            start = end + 2;
+        }
     }
     if (composed_.size() >= 200) composed_.clear();
     return composed_[english] = std::move(result);

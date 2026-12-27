@@ -23,8 +23,15 @@ void Menu::build(lv_obj_t* parent, Section current)
     int place = 0;
     for (const auto& entry : entries) {
         files_ = add(bar, place++, entry.glyph, entry.title, [this, section = entry.section] { open_(section); });
-        if (entry.section == current) paint(files_, theme().accent, theme().accent_pressed, theme().on_accent);
-        else paint(files_, theme().menu, theme().card_pressed, theme().subtle);
+        const bool open = entry.section == current;
+        paint(files_, open ? theme().menu_chosen : theme().menu, theme().card_pressed, open ? theme().ink : theme().subtle);
+        if (!open) continue;
+        tint_glyph(lv_obj_get_child(files_, 0), theme().accent);
+        // Like the hand of a gauge, it points at the open page. It is only as high as the icon, because names can be long.
+        auto* hand = make_.panel(files_, 0, 8, 4, 26);
+        lv_obj_remove_flag(hand, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_radius(hand, 0, 0);
+        Widgets::set_background(hand, theme().accent);
     }
     // In the same place as the files, which are the last entry.
     stop_ = add(bar, place - 1, Glyph::power, "E-stop", emergency_stop_);

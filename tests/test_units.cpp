@@ -372,7 +372,10 @@ TEST(messages_and_values_are_translated)
     Translator words(root.string());
     CHECK_EQUAL(words.explain("0525-0000-0001").title, "Stuck");
     words.select("de-DE");
-    CHECK_EQUAL(words.translate("Toolhead 1 | PLA"), "Kopf 1 | PLA");
+    CHECK_EQUAL(words.translate("Toolhead 1: PLA"), "Kopf 1: PLA");
+    CHECK_EQUAL(words.translate("Toolhead 1, new tag"), "Kopf 1, new tag");
+    // Capitals make no difference.
+    CHECK_EQUAL(words.translate("toolhead 1"), "Kopf 1");
     CHECK_EQUAL(words.translate("Failed"), "Fehler");
     CHECK_EQUAL(words.translate("%d left"), "%d left");
     CHECK_EQUAL(words.explain("0525-0000-0001").text, "Zieh es heraus.");

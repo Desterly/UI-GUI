@@ -49,7 +49,7 @@ void show_printer_status(Ui& ui)
     const auto& signals = ui.indicators();
     auto* card = make.panel(layer, 32, 29, 416, 263);
     make.text(card, "Printer status", 16, 15, 384, theme().title, theme().ink);
-    make.text(card, "Bed " + reading(state.bed, " °C") + "   |   Chamber " + reading(state.chamber, " °C"),
+    make.text(card, "Bed " + reading(state.bed, " °C") + ", chamber " + reading(state.chamber, " °C"),
               16, 54, 384, theme().body, theme().ink);
     const char* const rows[][2]{
         {"Wi-Fi", signal_text(signals.wifi, "Connected", "Disconnected")},

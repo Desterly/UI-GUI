@@ -83,13 +83,14 @@ std::string Screen::notice_text() const
     return hint();
 }
 
-// Hints are quieter than messages.
+// Hints are quieter than messages, and only something that needs attention gets a color.
 void Screen::show_notice()
 {
     if (!notice_) return;
     const auto text = notice_text();
     make_.set(notice_, text);
-    Widgets::set_text_color(notice_, text == hint() ? theme().subtle : theme().caution);
+    const bool in_progress = text.size() > 3 && text.compare(text.size() - 3, 3, "...") == 0;
+    Widgets::set_text_color(notice_, text == hint() ? theme().subtle : in_progress ? theme().ink : theme().caution);
 }
 
 // Widgets are only changed when needed, because every change makes LVGL draw them again.
@@ -121,7 +122,7 @@ void Screen::resume_print()
 // Asks before the print is given up.
 void Screen::stop_print()
 {
-    dialogs_.warn("Stop print", "The print ends here and cannot be continued.", "Stop Print",
+    dialogs_.warn("Stop print", "The print ends here and cannot be continued.", "Stop print",
                   [this] { report(printer_.print(PrintAction::cancel)); }, "Keep printing");
 }
 

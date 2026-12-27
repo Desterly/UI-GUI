@@ -33,6 +33,8 @@ Theme describe()
     look.accent = 0xf2ae3d;
     look.accent_pressed = 0xd18f22;
     look.on_accent = 0x2a1d08;
+    look.chosen = 0x4a3820;
+    look.menu_chosen = 0x3d3234;
     look.danger = 0xc22f28;
     look.danger_pressed = 0x96211b;
     look.on_danger = 0xffffff;

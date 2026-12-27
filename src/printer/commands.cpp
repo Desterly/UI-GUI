@@ -427,7 +427,7 @@ bool Moonraker::install_update_file(const std::string& path)
     if (!state_.idle()) return refuse("Wait until the printer is idle");
     if (path.empty() || path.front() != '/') return refuse();
     return command("system.upgrade", json::object("req_id", static_cast<int>(next_id_), "type", "local", "filepath", path),
-                   Lane::motion, "Starting the update...", "Installing. Keep the printer on.");
+                   Lane::motion, "Starting the update...", "The update has started.");
 }
 
 // Only goes from idle to updating and back, so that it never disturbs another mode.

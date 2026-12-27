@@ -29,7 +29,7 @@ void Thumbnail::show(const Widgets& make, const PlatePreview* plate)
     if (!plate || plate->png.empty() || !plate->width || !plate->height) {
         // A small frame looks better without the word.
         Widgets::show(frame_, width_ >= 100);
-        auto* label = make.text(frame_, "Preview", 0, 0, width_, theme().small, theme().subtle);
+        auto* label = make.text(frame_, "No preview", 0, 0, width_, theme().small, theme().subtle);
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_center(label);
         return;

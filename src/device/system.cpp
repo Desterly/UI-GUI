@@ -72,7 +72,7 @@ bool System::advanced() const { return access(at(advanced_flag).c_str(), F_OK) =
 // Creates or removes that file, then restarts Moonraker, which reads it at startup.
 bool System::set_advanced(bool on)
 {
-    return start(Task::advanced, on ? "Advanced Mode enabled" : "Advanced Mode disabled", [this, on] {
+    return start(Task::advanced, on ? "Advanced mode enabled" : "Advanced mode disabled", [this, on] {
         if (on) std::ofstream(at(advanced_flag)).close();
         else unlink(at(advanced_flag).c_str());
         if (advanced() != on) return std::string("Could not save this setting");
@@ -96,7 +96,7 @@ bool System::ssh_running() const
 // Uses the service's own start script.
 bool System::set_ssh(bool on)
 {
-    return start(Task::ssh, on ? "Root Access Granted" : "Root access closed", [this, on] {
+    return start(Task::ssh, on ? "Root access granted" : "Root access closed", [this, on] {
         const int result = run({"/etc/init.d/S50dropbear", on ? "start" : "stop", "--force"}, 30);
         return result == 0 ? "" : std::string("The SSH service did not answer");
     });

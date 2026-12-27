@@ -36,7 +36,8 @@ private:
     // The dials of the first two tabs. The light has an icon instead.
     std::array<lv_obj_t*, 4> dials_{};
     std::array<lv_obj_t*, 4> values_{};
-    std::array<lv_obj_t*, 4> buttons_{};
+    std::array<lv_obj_t*, 4> details_{};
+    std::array<lv_obj_t*, 4> cells_{};
     lv_obj_t* light_ = nullptr;
     // Where each toolhead is, and its nozzle.
     std::array<lv_obj_t*, 4> places_{};
@@ -75,11 +76,17 @@ public:
     void update() override;
 
 private:
+    bool astray() const;
+    bool attached() const;
+    void move();
+
     int tool_;
     lv_obj_t* dial_ = nullptr;
     lv_obj_t* temperature_ = nullptr;
-    lv_obj_t* attached_ = nullptr;
+    lv_obj_t* place_ = nullptr;
+    lv_obj_t* filament_ = nullptr;
     lv_obj_t* nozzle_ = nullptr;
+    lv_obj_t* move_ = nullptr;
 };
 
 // Which nozzle is installed in a toolhead.

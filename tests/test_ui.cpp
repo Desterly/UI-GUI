@@ -192,17 +192,17 @@ TEST(tool_mapping_survives_going_back)
     Fixture f;
     f.open_file();
     f.tap("Next");
-    CHECK(f.shows("Toolhead 1 | PLA Matte"));
+    CHECK(f.shows("Toolhead 1: PLA Matte"));
     f.tap("Filament 1");
-    f.tap("Toolhead 3 | PA-CF");
-    CHECK(f.shows("Toolhead 3 | PA-CF"));
+    f.tap("Toolhead 3: PA-CF");
+    CHECK(f.shows("Toolhead 3: PA-CF"));
     CHECK(!f.shows("Sending request..."));
     f.tap("Next");
     CHECK(f.shows("Print preferences"));
     f.back();
     f.back();
     f.tap("Next");
-    CHECK(f.shows("Toolhead 3 | PA-CF"));
+    CHECK(f.shows("Toolhead 3: PA-CF"));
 }
 
 TEST(filaments_are_matched_and_checked)
@@ -213,26 +213,26 @@ TEST(filaments_are_matched_and_checked)
         "filament_colour": "#F5F4EB;#112233;#FF0000", "nozzle_diameter_list": [0.4, 0.4, 0.4, 0.4], "filament_volume_type": ["Standard", "Standard", "Standard"],
         "filament_weight_total": 12.4, "estimated_time": 5000})");
     f.open_file();
-    CHECK(f.shows("Estimated time | 1 h 23 min"));
+    CHECK(f.shows("Takes about 1 h 23 min"));
     f.screenshot("file-detail");
     f.tap("Next");
     // The loaded PETG is in the second toolhead and the PLA in the first.
-    CHECK(f.shows("Toolhead 2 | PETG"));
-    CHECK(f.shows("Toolhead 1 | PLA Matte"));
+    CHECK(f.shows("Toolhead 2: PETG"));
+    CHECK(f.shows("Toolhead 1: PLA Matte"));
     CHECK(f.shows("Sliced for a 0.4 mm nozzle, installed 0.6 mm"));
     CHECK(f.shows("Sliced for ASA, loaded PA-CF"));
     f.screenshot("mapping");
-    f.tap("Filament 3 | ASA");
+    f.tap("Filament 3: ASA");
     f.screenshot("mapping-choose");
-    f.tap("Toolhead 4 | No filament loaded");
+    f.tap("Toolhead 4: No filament loaded");
     f.tap("Next");
     f.tap("Print");
     CHECK(f.shows("Cannot print yet"));
     CHECK(f.shows("Filament 3: No filament loaded"));
     f.tap("Got it");
     f.back();
-    f.tap("Filament 3 | ASA");
-    f.tap("Toolhead 3 | PA-CF");
+    f.tap("Filament 3: ASA");
+    f.tap("Toolhead 3: PA-CF");
     f.tap("Next");
     f.tap("Print");
     CHECK(f.shows("Print anyway?"));
@@ -252,11 +252,11 @@ TEST(unknown_filament_is_named_before_printing)
     f.tap("Next");
     CHECK(f.shows("Filament not recognized"));
     f.screenshot("filament-unknown");
-    f.tap("Edit Now");
+    f.tap("Edit now");
     CHECK(f.shows("Unknown") && f.shows("Tap to edit"));
     f.screenshot("job-filament");
     f.tap("Toolhead 2");
-    CHECK(f.shows("Filament Details"));
+    CHECK(f.shows("Filament details"));
     f.tap("PLA");
     f.tap("ASA");
     f.tap("Save");
@@ -265,17 +265,17 @@ TEST(unknown_filament_is_named_before_printing)
     f.status(R"({"print_task_config": {"filament_type": ["PLA", "ASA", "PA-CF", "PLA"]}})");
     f.back();
     f.tap("Next");
-    CHECK(f.shows("Toolhead 2 | ASA"));
+    CHECK(f.shows("Toolhead 2: ASA"));
     f.screenshot("mapping-edit");
     // A choice by hand survives another visit, and the other filaments follow what is loaded.
-    f.tap("Filament 1 | PLA");
-    f.tap("Toolhead 4 | PLA Silk");
+    f.tap("Filament 1: PLA");
+    f.tap("Toolhead 4: PLA Silk");
     f.tap("Edit filament");
     CHECK(f.shows("Edit filament"));
     f.status(R"({"print_task_config": {"filament_type": ["ASA", "PETG", "PA-CF", "PLA"]}})");
     f.tap("Next");
-    CHECK(f.shows("Toolhead 4 | PLA Silk"));
-    CHECK(f.shows("Toolhead 1 | ASA Matte"));
+    CHECK(f.shows("Toolhead 4: PLA Silk"));
+    CHECK(f.shows("Toolhead 1: ASA Matte"));
     // Skipping is possible too.
     f.status(R"({"print_task_config": {"filament_type": ["ASA", "NONE", "PA-CF", "PLA"]}})");
     f.ui->home();
@@ -318,9 +318,9 @@ TEST(a_new_top_cover_is_introduced_once)
         f.tap("Open top cover");
         CHECK(f.ui->is_open<FanScreen>());
         f.back();
-        CHECK(f.shows("Calibrate Now"));
+        CHECK(f.shows("Calibrate now"));
         f.screenshot("cover-calibrate");
-        f.tap("Calibrate Now");
+        f.tap("Calibrate now");
         f.settle();
         CHECK(f.ui->is_open<CalibrationRunScreen>());
         CHECK_EQUAL(f.printer.state().calibrations[1].state == CalibrationResult::State::running ||
@@ -351,7 +351,7 @@ TEST(flow_calibration_starts_with_the_used_toolheads)
     f.tap("Next");
     f.tap("Next");
     f.tap("Advanced options");
-    f.tap("Dynamic Flow Calibration");
+    f.tap("Dynamic flow calibration");
     f.tap("Unload toolhead 3 after print");
     CHECK(f.shows("Flexible filament has to be unloaded by hand"));
     f.tap("Print");
@@ -431,13 +431,13 @@ TEST(the_print_page_shows_the_temperatures_and_the_toolhead)
                  "virtual_sdcard": {"progress": 0.5},
                  "print_stats": {"filename": "Christmas_Door_frame_-_Door_Corner_Decoration_0.2mm.gcode", "print_duration": 44700,
                                  "info": {"current_layer": 1234, "total_layer": 2468}}})");
-    CHECK(f.shows("50%") && f.shows("Layer 1234 of 2468") && f.shows("left, 12 h 25 min elapsed"));
+    CHECK(f.shows("50%") && f.shows("Layer 1234 of 2468") && f.shows("12 h 25 min elapsed"));
     f.screenshot("print-temperatures-high");
     // The slicer's estimate says how long it still takes, unless the printer waits.
     f.mock.answer("server.files.metadata", R"({"estimated_time": 90000})");
     f.status(R"({"print_stats": {"filename": "b.gcode"}})");
     f.settle();
-    CHECK(f.shows("12 h 30 min"));
+    CHECK(f.shows("12 h 30 min left"));
     f.screenshot("print-time");
     f.status(R"({"print_stats": {"state": "paused"}})");
     CHECK(f.shows("Paused") && f.shows("Resume"));
@@ -484,16 +484,16 @@ TEST(reprint_keeps_the_file_list_available)
     Fixture f;
     f.status(R"({"print_stats": {"state": "complete", "filename": "a.gcode"}})");
     f.ui->open<PrintScreen>();
-    f.tap("Reprint");
-    CHECK(f.shows("File detail"));
+    f.tap("Print again");
+    CHECK(f.ui->is_open<FileScreen>());
     f.back();
     // With the earlier choices at hand, one confirmation is enough.
     f.status(R"({"print_task_config": {"reprint_info": {"auto_bed_leveling": true, "flow_calibrate": false, "time_lapse_camera": true,
         "flow_calib_extruders": [false, false, false, false], "end_unload_filament": [false, true, false, false],
         "extruder_map_table": [2, 1, 0, 3]}}})");
-    f.tap("Reprint");
+    f.tap("Print again");
     f.screenshot("reprint");
-    f.tap("Reprint");
+    f.tap("Print again");
     f.settle();
     CHECK_EQUAL(f.mock.count("server.files.start_local_print"), 1U);
     for (const auto& request : f.mock.requests) {
@@ -512,15 +512,15 @@ TEST(objects_are_picked_on_the_map_and_skipped)
         {"name": "CUBE_1", "polygon": [[40, 40], [90, 40], [90, 90], [40, 90]]},
         {"name": "CUBE_2", "polygon": [[150, 60], [220, 60], [185, 130]]},
         {"name": "CUBE_3", "polygon": [[60, 180], [110, 180], [110, 230], [60, 230]]}], "excluded_objects": [], "current_object": "CUBE_2"}})");
-    f.tap("Skip");
+    f.tap("Skip objects");
     CHECK(f.shows("Printing now"));
-    CHECK(f.disabled("Skip"));
+    CHECK(f.disabled("Skip object"));
     f.tap("1  CUBE_1");
     // The number on the map belongs to the third object.
     f.tap("3");
-    CHECK(f.shows("2 selected"));
+    f.settle();
     f.screenshot("objects-chosen");
-    f.tap("Skip");
+    f.tap("Skip 2 objects");
     f.accept();
     f.settle();
     CHECK_EQUAL(f.mock.scripts().back(), "EXCLUDE_OBJECT NAME=CUBE_1\nEXCLUDE_OBJECT NAME=CUBE_3");
@@ -649,7 +649,7 @@ TEST(unloading_follows_the_feeders)
     CHECK(f.ui->is_open<FeedingScreen>());
     f.mock.reply();
     f.status(R"({"filament_feed left": {"extruder0": {"module_exist": true, "channel_state": "unload_heating"}}})");
-    CHECK(f.shows("Heating Nozzle"));
+    CHECK(f.shows("Heating nozzle"));
     f.screenshot("unload-heating");
     f.mock.reply();
     f.settle();
@@ -670,7 +670,7 @@ TEST(unloading_follows_the_feeders)
     f.settle();
     CHECK(f.shows("The filament is stuck"));
     f.screenshot("unload-failed");
-    f.tap("Retry");
+    f.tap("Try again");
     f.settle();
     // Only the second toolhead is left.
     CHECK_EQUAL(f.mock.scripts().back(), "SET_FILAMENT_SENSOR SENSOR=e1_filament ENABLE=1\nAUTO_FEEDING_BATCH ACTION=START");
@@ -736,7 +736,7 @@ TEST(long_messages_open_in_full)
     f.ui->open<ToolScreen>(0);
     const std::string error = "Must home axis first: 120.000 80.000 0.200 [0.000] while executing G1 X10 F1800 from the console";
     f.mock.refuse_once("printer.control.extruder_temp", error);
-    f.tap("Nozzle temperature");
+    f.tap("Set temperature");
     f.screenshot("keypad");
     f.tap("2");
     f.tap("1");
@@ -902,6 +902,8 @@ TEST(a_stopped_printer_says_why)
     f.settle(.2);
     CHECK(f.shows("Printer stopped"));
     f.screenshot("home-stopped");
+    f.tap("Restart Klipper");
+    CHECK_EQUAL(f.mock.count("printer.firmware_restart"), 2U);
     f.mock.answer("server.info", R"({"klippy_state": "ready"})");
     f.mock.notify("notify_klippy_ready");
     f.settle(.2);
@@ -934,8 +936,8 @@ TEST(an_interrupted_print_is_offered_once)
     f.tap("Not now");
     f.settle();
     CHECK(!f.shows("Print recovery"));
-    f.tap("Recover");
-    f.tap("Recover");
+    f.tap("Continue print");
+    f.tap("Continue print");
     f.accept();
     f.settle();
     CHECK_EQUAL(f.mock.scripts().back(), "SDCARD_PRINT_PL_RESTORE");
@@ -1016,15 +1018,15 @@ TEST(calibrations_run_in_turn)
     f.ui->open<CalibrationScreen>();
     f.settle();
     CHECK(f.disabled("Start"));
-    f.tap("Heated Bed Leveling");
-    f.tap("Vibration Compensation");
+    f.tap("Heated bed leveling");
+    f.tap("Vibration compensation");
     f.screenshot("calibration-choose");
     f.mock.hold("printer.gcode.script");
     f.tap("Start");
     f.accept();
     f.settle();
     f.status(R"({"bed_mesh": {"progress": {"probe_state": "probing", "current_point": 12, "total_points": 49}}})");
-    CHECK(f.shows("Probing bed | 12 of 49"));
+    CHECK(f.shows("Probing bed, 12 of 49"));
     f.screenshot("calibration-run");
     f.mock.reply();
     f.settle();
@@ -1036,7 +1038,7 @@ TEST(calibrations_run_in_turn)
     f.settle();
     CHECK(f.shows("Failed"));
     f.screenshot("calibration-failed");
-    f.tap("Retry");
+    f.tap("Try again");
     f.settle();
     CHECK_EQUAL(f.mock.scripts().back(), "M140 S55");
     f.mock.release("printer.gcode.script");
@@ -1056,7 +1058,7 @@ TEST(both_board_versions_offer_motor_calibration)
                                R"({"stepper_resonance_calibrate": {"state": "idle", "auto_enable": null}})"}) {
         Fixture f;
         f.ui->open<CalibrationScreen>();
-        f.tap("Motor Vibration Compensation");
+        f.tap("Motor vibration compensation");
         CHECK(f.shows("Unavailable"));
         CHECK(f.disabled("Start"));
         f.status(status);
@@ -1095,7 +1097,7 @@ TEST(a_file_without_filaments_is_questioned)
     f.mock.answer("server.files.metadata", R"({"size": 10})");
     f.open_file();
     f.tap("Next");
-    CHECK(f.shows("Unrecognized Gcode type"));
+    CHECK(f.shows("Unknown kind of file"));
     CHECK(!f.ui->is_open<JobOptionsScreen>());
     f.screenshot("file-unknown");
     f.tap("Cancel");
@@ -1171,7 +1173,7 @@ TEST(messages_are_explained)
         CHECK(f.shows("Something else"));
         f.tap("Filament stuck");
         CHECK(f.shows("Pull it out and load it again."));
-        CHECK(f.shows("0003-0525-0001-0002"));
+        CHECK(f.shows("Error code: 0003-0525-0001-0002"));
         f.screenshot("message-detail");
         f.tap("Troubleshoot");
         CHECK(f.ui->is_open<FilamentScreen>());
@@ -1204,11 +1206,11 @@ TEST(problems_come_up_over_anything)
     if (const char* resources = std::getenv("U1_GUI_RESOURCES")) options.resources = resources;
     Fixture f(std::move(options));
     f.ui->open<ControlsScreen>();
-    f.ui->dialogs().number("Heated Bed Temp", {60, 0, 100, 5, " °C", {5, 20, 50}}, [](int) {});
+    f.ui->dialogs().number("Heated bed temperature", {60, 0, 100, 5, " °C", {5, 20, 50}}, [](int) {});
     CHECK(f.shows("Apply"));
     raise(f, 525, 2, "Filament stuck");
     raise(f, 999, 1, "Something else");
-    CHECK(f.shows("Error Code | 0002-0525-0000-0002"));
+    CHECK(f.shows("Error code: 0002-0525-0000-0002"));
     CHECK(!f.shows("Something else"));
     f.screenshot("alert");
     f.tap("Got it");
@@ -1289,7 +1291,7 @@ TEST(ai_monitoring_asks_what_to_do)
     f.status(paused);
     CHECK(!f.disabled("Resolved, Resume Printing"));
     f.screenshot("alert-ai");
-    f.tap("Stop Print");
+    f.tap("Stop print");
     CHECK(f.shows("The print ends here and cannot be continued."));
     f.tap("Go back");
     f.settle();
@@ -1303,13 +1305,13 @@ TEST(ai_monitoring_asks_what_to_do)
     f.status(printing);
     raise(f, 532, 2, "detected noodle");
     f.status(paused);
-    CHECK(f.shows("Stop Print"));
+    CHECK(f.shows("Stop print"));
     f.status(printing);
     CHECK(f.printer.state().alerts.empty());
-    CHECK(!f.shows("Stop Print"));
+    CHECK(!f.shows("Stop print"));
 
     raise(f, 532, 5, "detected wraphead");
-    f.tap("Stop Print");
+    f.tap("Stop print");
     f.accept();
     CHECK_EQUAL(f.mock.count("printer.print.cancel"), 1U);
     CHECK(f.printer.state().alerts.empty());
@@ -1373,6 +1375,47 @@ TEST(a_filament_profile_is_chosen_from_the_catalog)
                 "SET_PRINT_FILAMENT_CONFIG CONFIG_EXTRUDER=1 VENDOR='Snapmaker' FILAMENT_TYPE='TPU' FILAMENT_SUBTYPE='90A'");
 }
 
+TEST(shortened_names_keep_their_number)
+{
+    Fixture f;
+    auto* label = f.ui->widgets().fitting_text(f.ui->root(), "Печатающая головка 3", 0, 0, 78, theme().small, theme().ink);
+    const std::string shown = lv_label_get_text(label);
+    CHECK(shown.size() > 6 && shown.substr(shown.size() - 3) == ". 3");
+    // The whole name is still known.
+    CHECK_EQUAL(Widgets::shown_text(label), "Печатающая головка 3");
+}
+
+TEST(gauges_are_buttons)
+{
+    Fixture f;
+    f.status(R"({"heater_bed": {"temperature": 58.4, "target": 60}})");
+    f.ui->restart_at<ControlsScreen>();
+    f.settle();
+    CHECK(f.shows("of 60°"));
+    f.tap("Heated bed");
+    CHECK(f.shows("Heated bed temperature"));
+    f.tap("Cancel");
+    f.tap("Fans");
+    CHECK(f.ui->is_open<FanScreen>());
+}
+
+TEST(a_toolhead_offers_what_can_be_done_with_it)
+{
+    Fixture f;
+    f.ui->open<ToolScreen>(1);
+    f.settle();
+    CHECK(f.shows("Attach") && !f.shows("Park"));
+    f.tap("Attach");
+    f.accept();
+    f.settle();
+    CHECK(f.shows("Filament") && f.shows("Nozzle"));
+    // The first one is on the carriage, so it can only go back.
+    f.status(R"({"toolhead": {"extruder": "extruder"}, "extruder": {"state": "ACTIVATE", "grab_valid_pin": true, "park_pin": false}})");
+    f.ui->open<ToolScreen>(0);
+    f.settle();
+    CHECK(f.shows("Park") && !f.shows("Attach"));
+}
+
 TEST(lowering_a_fan_or_moving_the_bed_asks_first)
 {
     Fixture f;
@@ -1381,7 +1424,7 @@ TEST(lowering_a_fan_or_moving_the_bed_asks_first)
     f.ui->open<FanScreen>();
     f.settle();
     f.screenshot("fans-cover");
-    f.tap("Set");
+    f.tap("Recirculation fan speed");
     f.screenshot("slider");
     f.tap("0%");
     f.tap("Apply");
@@ -1566,24 +1609,24 @@ TEST(service_switches_ask_first)
     f.status(R"({"machine_state_manager": {"main_state": 0, "maintenance_mode": 0}})");
     f.ui->open<MaintenanceScreen>();
     f.settle();
-    lv_obj_scroll_to_y(lv_obj_get_parent(lv_obj_get_parent(f.find("Root Access"))), 1000, LV_ANIM_OFF);
+    lv_obj_scroll_to_y(lv_obj_get_parent(lv_obj_get_parent(f.find("Root access"))), 1000, LV_ANIM_OFF);
     f.screenshot("maintenance-switches");
-    f.tap("Root Access");
+    f.tap("Root access");
     f.screenshot("root-access");
     f.tap("Cancel");
     CHECK(root.calls().empty());
-    f.tap("Root Access");
+    f.tap("Root access");
     f.tap("Enable");
-    CHECK(wait_for(f, [&] { return f.shows("Root Access Granted"); }));
+    CHECK(wait_for(f, [&] { return f.shows("Root access granted"); }));
     CHECK(f.ui->settings().root_access());
-    f.tap("Advanced Mode");
+    f.tap("Advanced mode");
     f.tap("Enable");
-    CHECK(wait_for(f, [&] { return f.shows("Advanced Mode enabled"); }));
-    f.tap("Maintenance Mode");
+    CHECK(wait_for(f, [&] { return f.shows("Advanced mode enabled"); }));
+    f.tap("Maintenance mode");
     f.tap("Enable");
     CHECK_EQUAL(f.mock.scripts().back(), "SET_MAINTENANCE_MODE VALUE=1");
     f.status(R"({"machine_state_manager": {"maintenance_mode": 1}})");
-    f.tap("Maintenance Mode");
+    f.tap("Maintenance mode");
     CHECK_EQUAL(f.mock.scripts().back(), "SET_MAINTENANCE_MODE VALUE=0");
 }
 
@@ -1609,13 +1652,13 @@ TEST(firmware_is_installed_from_a_file)
     f.ui->open<FirmwareScreen>();
     f.settle();
     f.screenshot("firmware");
-    f.tap("Local Update");
-    CHECK(f.shows("No valid upgrade file detected"));
+    f.tap("Install from a file");
+    CHECK(f.shows("No firmware file found"));
     f.screenshot("firmware-files-none");
     root.write("mnt/udisk/U1_2.3.0_upgrade.bin", "\x88\x1a\x47\xdf");
     f.tap("Refresh");
     f.screenshot("firmware-files");
-    f.tap("USB | 0 MB | U1_2.3.0_upgrade.bin");
+    f.tap("U1_2.3.0_upgrade.bin");
     f.screenshot("firmware-files-confirm");
     f.accept();
     CHECK_EQUAL(f.mock.count("system.upgrade"), 1U);
@@ -1632,7 +1675,7 @@ TEST(firmware_is_installed_from_a_file)
     f.ui->set_indicators(signals);
     f.settle();
     CHECK(f.shows("Wrong file"));
-    CHECK(!f.disabled("Local Update"));
+    CHECK(!f.disabled("Install from a file"));
 }
 
 TEST(care_guides_record_the_work_at_the_end)
@@ -1642,12 +1685,12 @@ TEST(care_guides_record_the_work_at_the_end)
     f.ui->open<UsageScreen>();
     f.settle();
     f.tap("Lubricate");
-    CHECK(f.shows("Apply Lithium Grease"));
+    CHECK(f.shows("Apply lithium grease"));
     f.screenshot("care-grease");
     f.tap("Next");
     f.screenshot("care-pins");
     f.back();
-    CHECK(f.shows("Apply Lithium Grease"));
+    CHECK(f.shows("Apply lithium grease"));
     f.tap("Next");
     f.tap("Done");
     CHECK(f.mock.scripts().empty());
@@ -1655,7 +1698,7 @@ TEST(care_guides_record_the_work_at_the_end)
     f.settle();
     CHECK_EQUAL(f.mock.scripts().back(), "RESET_EXTRUDER_MAINTENANCE_COUNT");
     CHECK(!f.ui->is_open<CareGuideScreen>());
-    f.tap("Replace Filter");
+    f.tap("Replace filter");
     f.screenshot("care-filter");
     f.tap("Done");
     f.accept();
@@ -1741,13 +1784,13 @@ TEST(a_tag_is_linked_from_the_list)
     f.settle();
     f.screenshot("spools-choose");
     // Nothing is known about the filament, so nothing can match. The newest spool comes first.
-    CHECK(f.shows("Toolhead 3 | New tag") && !f.shows("Best Matches") && f.shows("Enter by Hand"));
+    CHECK(f.shows("Toolhead 3, new tag") && !f.shows("Best matches") && f.shows("Enter by hand"));
     CHECK(f.shows("PLA Matte Teal") && f.shows("Toolhead 1") && f.shows("Unused"));
     CHECK_EQUAL(f.printer.state().spoolman.spools.front().id, 44);
     f.tap("TPU 90A White");
     f.screenshot("spools-confirm");
     CHECK(f.shows("Link this tag?"));
-    f.tap("Link and Use");
+    f.tap("Link and use");
     CHECK_EQUAL(f.mock.scripts().back(), "SET_SPOOL_ID CHANNEL=2 SPOOL_ID=44");
     CHECK(f.ui->is_open<SpoolmanScreen>());
     f.screenshot("spools-overview");
@@ -1762,7 +1805,7 @@ TEST(a_toolhead_with_a_spool)
     f.settle();
     f.screenshot("spools-matches");
     // Only PLA, and the closest color first.
-    CHECK(f.shows("Best Matches") && f.shows("PLA Silk Purple") && !f.shows("PETG Orange"));
+    CHECK(f.shows("Best matches") && f.shows("PLA Silk Purple") && !f.shows("PETG Orange"));
     f.tap("All");
     f.settle();
     CHECK(f.shows("PETG Orange"));
@@ -1770,8 +1813,8 @@ TEST(a_toolhead_with_a_spool)
     f.ui->open<SpoolScreen>(12, 0);
     f.settle();
     f.screenshot("spools-detail");
-    CHECK(f.shows("PLA Matte Teal") && f.shows("Tag linked") && f.shows("Shelf B2") && f.shows("of 1000 g | about 215 m"));
-    f.tap("Remove Spool");
+    CHECK(f.shows("PLA Matte Teal") && f.shows("Tag linked") && f.shows("Shelf B2") && f.shows("of 1000 g, about 215 m"));
+    f.tap("Remove spool");
     f.screenshot("spools-remove");
     // News about spools leaves the question open.
     f.mock.notify("notify_spoolman_status_changed", R"([{"spoolman_connected": true}])");
@@ -1780,7 +1823,7 @@ TEST(a_toolhead_with_a_spool)
     f.tap("Remove");
     CHECK_EQUAL(f.mock.scripts().back(), "SET_SPOOL_ID CHANNEL=0 SPOOL_ID=0");
     f.status(R"({"print_task_config": {"filament_spool_id": [0, 31, 0, 27]}})");
-    CHECK(f.shows("No spool") && f.shows("Choose Spool") && f.disabled("Remove Spool"));
+    CHECK(f.shows("No spool") && f.shows("Choose spool") && f.disabled("Remove spool"));
 }
 
 TEST(spoolman_without_a_spool_for_each_toolhead)
@@ -1793,11 +1836,11 @@ TEST(spoolman_without_a_spool_for_each_toolhead)
     f.settle();
     CHECK(f.ui->is_open<SpoolsScreen>() && f.shows("In use"));
     f.tap("PLA Matte Teal");
-    f.tap("Use This Spool");
+    f.tap("Use this spool");
     CHECK_EQUAL(f.mock.count("server.spoolman.post_spool_id"), 1U);
     f.mock.notify("notify_active_spool_set", R"([{"spool_id": 12}])");
     f.settle();
-    CHECK(f.shows("In Use") && f.disabled("In Use"));
+    CHECK(f.shows("In use") && f.disabled("In use"));
 }
 
 TEST(spoolman_that_cannot_be_reached)
@@ -1810,7 +1853,7 @@ TEST(spoolman_that_cannot_be_reached)
     f.settle();
     f.screenshot("spools-unreachable");
     CHECK(f.shows("Can't reach Spoolman"));
-    f.tap("Try Again");
+    f.tap("Try again");
     f.settle();
     CHECK(f.shows("Toolhead 1"));
 }
@@ -1913,7 +1956,7 @@ TEST(the_menu_leads_to_the_main_pages)
     f.menu("Files");
     f.tap("Select");
     f.settle();
-    CHECK(f.shows("0 selected"));
+    CHECK(f.shows("Tap the files to delete or export."));
     // A selection does not hold anybody up.
     f.menu("Home");
     CHECK(!f.ui->is_open<FilesScreen>() && f.shows("Ready to print"));
@@ -1973,7 +2016,7 @@ TEST(reprint_only_needs_the_toolheads_of_the_job)
                      "reprint_info": {"extruder_map_table": [0, 1, 2, 3, 0, 0])" + used + "}}}");
         f.ui->open<PrintScreen>();
         f.settle();
-        f.tap("Reprint");
+        f.tap("Print again");
         return f.shows("Change");
     };
     CHECK(offers(R"(, "extruders_used": [true, false, false, false])"));
@@ -2008,7 +2051,7 @@ TEST(answers_name_what_they_do)
     f.tap("Keep printing");
     CHECK_EQUAL(f.mock.count("printer.print.cancel"), 0U);
     f.tap("Stop");
-    f.tap("Stop Print");
+    f.tap("Stop print");
     CHECK_EQUAL(f.mock.count("printer.print.cancel"), 1U);
 }
 

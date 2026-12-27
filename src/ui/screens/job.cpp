@@ -10,16 +10,6 @@
 
 #include <algorithm>
 
-namespace {
-// The name of a file without ".gcode", which says nothing new here.
-std::string file_title(const std::string& path)
-{
-    const auto name = file_name(path);
-    const auto extension = file_extension(path);
-    return extension == ".gcode" ? name.substr(0, name.size() - extension.size()) : name;
-}
-}
-
 // The same cards as on the filament page.
 void JobFilamentScreen::build()
 {
@@ -98,11 +88,11 @@ void MappingScreen::add_row(int index, int slot)
     const auto issues = draft_->issues(slot, tool);
     auto* item = make_.tile(list_, 0, index * 63, make_.entry_width(list_), 58, [this, slot] { choose_tool(slot); });
     make_.patch(item, 10, 9, 22, 22, wanted.color.value_or(theme().page));
-    make_.text(item, "Filament " + std::to_string(slot + 1) + (wanted.material.empty() ? "" : " | " + wanted.material), 42, 10, 170,
+    make_.text(item, "Filament " + std::to_string(slot + 1) + (wanted.material.empty() ? "" : ": " + wanted.material), 42, 10, 170,
                theme().body, theme().ink);
     make_.text(item, LV_SYMBOL_RIGHT, 216, 11, 20, theme().small, theme().subtle);
     if (tool >= 0) make_.patch(item, 240, 9, 22, 22, state_.filament[tool].color.value_or(theme().page));
-    make_.text(item, tool < 0 ? "Unassigned" : tool_title(tool) + " | " + filament_name(state_.filament[tool]), 272, 10, 164,
+    make_.text(item, tool < 0 ? "Unassigned" : tool_title(tool) + ": " + filament_name(state_.filament[tool]), 272, 10, 164,
                theme().body, theme().ink);
     make_.text(item, issues.empty() ? "Ready" : issues.front().text, 42, 34, 396, theme().small,
                issues.empty() ? theme().subtle : theme().caution);
@@ -115,7 +105,7 @@ void MappingScreen::choose_tool(int slot)
     const int current = draft_->options.mapping[slot];
     for (int tool = 0; tool < tool_count; ++tool) {
         const auto issues = draft_->issues(slot, tool);
-        auto title = tool_title(tool) + " | " + (!issues.empty() && issues.front().blocking ? issues.front().text : filament_name(state_.filament[tool]));
+        auto title = tool_title(tool) + ": " + (!issues.empty() && issues.front().blocking ? issues.front().text : filament_name(state_.filament[tool]));
         choices.push_back({std::move(title), [this, slot, tool] { draft_->choose_tool(slot, tool); }, tool == current,
                            state_.filament[tool].color.value_or(theme().page)});
     }
@@ -135,14 +125,14 @@ void JobOptionsScreen::build()
         }), setting);
     };
     auto& options = draft_->options;
-    option("Heated Bed Leveling", options.level);
+    option("Heated bed leveling", options.level);
     option("Time-lapse", options.timelapse);
     make_.row(list, index++, advanced_ ? "Hide advanced options" : "Advanced options", [this] {
         advanced_ = !advanced_;
         ui_.rebuild();
     });
     if (advanced_) {
-        make_.set_switch(make_.value_row(list, index++, "Dynamic Flow Calibration", [this] {
+        make_.set_switch(make_.value_row(list, index++, "Dynamic flow calibration", [this] {
             auto& choice = draft_->options;
             choice.flow = !choice.flow;
             // Start from the toolheads that this job uses.
@@ -215,7 +205,7 @@ void PrintScreen::build()
     lv_obj_center(percent_);
     filename_ = make_.text(root_, "", 172, 9, 122, theme().body, theme().subtle);
     status_.build(ui_, root_, 300, 9);
-    time_ = make_.text(root_, "", 172, 36, 218, theme().large, theme().ink);
+    time_ = make_.fitting_text(root_, "", 172, 36, 218, theme().large, theme().ink);
     headline_ = make_.text(root_, "", 172, 40, 218, theme().title, theme().ink);
     details_ = make_.text(root_, "", 172, 82, 158, theme().small, theme().subtle);
     layer_ = make_.text(root_, "", 172, 105, 158, theme().strong, theme().ink);
@@ -230,9 +220,15 @@ void PrintScreen::build()
         gauge.value = make_.text(root_, "", lefts[index] + 63, 169, 62, theme().title, theme().ink);
         gauge.name = make_.fitting_text(root_, "", lefts[index] + 63, 201, 72, theme().small, theme().subtle);
     }
-    primary_ = make_.button(root_, "Pause", 14, 240, 150, 68, [this] { primary_action(); }, true);
-    stop_ = make_.button(root_, "Stop", 172, 240, 105, 68, [this] { stop_action(); });
-    skip_ = make_.button(root_, "Skip", 285, 240, 105, 68, [this] { ui_.open<ObjectsScreen>(); });
+    // Only what makes sense for this job: one, two or three buttons.
+    stop_ = skip_ = nullptr;
+    built_for_ = mode();
+    const bool active = built_for_ == Mode::active;
+    const int width = active ? 138 : built_for_ == Mode::none ? 376 : 184;
+    primary_ = make_.button(root_, "", 14, 240, width, 68, [this] { primary_action(); }, true);
+    if (built_for_ == Mode::none) return;
+    stop_ = make_.button(root_, "", 22 + width, 240, active ? 90 : 184, 68, [this] { stop_action(); });
+    if (active) skip_ = make_.button(root_, "Skip objects", 258, 240, 132, 68, [this] { ui_.open<ObjectsScreen>(); });
 }
 
 // A running job comes before anything else.
@@ -248,7 +244,7 @@ std::string PrintScreen::headline() const
 {
     if (!state_.ready) return state_.fault.empty() ? ui_.connection_text() : "Printer stopped";
     if (mode() == Mode::recovery) return "Print recovery";
-    if (mode() == Mode::complete) return "Job complete";
+    if (mode() == Mode::complete) return "Print complete";
     const auto current = phase(state_);
     if (!current.empty()) return current;
     if (state_.paused()) return "Paused";
@@ -257,14 +253,16 @@ std::string PrintScreen::headline() const
     if (state_.busy) return state_.job == "cancelled" ? "Working" : "Starting print";
     if (state_.job == "error") return "Print error";
     if (state_.job == "cancelled") return "Print cancelled";
-    return "Print status";
+    return "No print running";
 }
-
-
 
 // Texts and buttons change with the state of the job.
 void PrintScreen::update()
 {
+    if (built_for_ != mode()) {
+        ui_.rebuild();
+        return;
+    }
     if (preview_.update(state_.gcodes_root, state_.filename, 1, "")) thumbnail_.show(make_, preview_.plate(1));
     // The slicer's time estimate is part of the metadata.
     if (state_.active() && !state_.filename.empty() && state_.file.path != state_.filename) {
@@ -277,12 +275,11 @@ void PrintScreen::update()
     status_.update(ui_);
     update_times();
     update_temperatures();
-    make_.set_caption(primary_, current == Mode::recovery ? "Recover" : current == Mode::complete ? "Reprint" :
+    make_.set_caption(primary_, current == Mode::recovery ? "Continue print" : current == Mode::complete ? "Print again" :
                                 current == Mode::none ? "Done" : state_.paused() ? "Resume" : "Pause");
-    make_.set_caption(stop_, current == Mode::recovery ? "Discard" : current == Mode::complete ? "Completed" : "Stop");
     Widgets::enable(primary_, current != Mode::active || state_.paused() || state_.job == "printing");
-    Widgets::enable(stop_, current != Mode::none);
-    Widgets::enable(skip_, current == Mode::active && !state_.objects.empty());
+    if (stop_) make_.set_caption(stop_, current == Mode::recovery ? "Discard" : current == Mode::complete ? "Done" : "Stop");
+    if (skip_) Widgets::enable(skip_, !state_.objects.empty());
 }
 
 // The time that is left is the most interesting while the printer really prints. Otherwise it says what it is doing.
@@ -291,10 +288,9 @@ void PrintScreen::update_times()
     const auto left = remaining_seconds(state_);
     const auto elapsed = state_.elapsed ? duration(*state_.elapsed) + " elapsed" : "";
     const bool counting = left && mode() == Mode::active && !state_.paused() && phase(state_).empty();
-    make_.set(time_, counting ? duration(*left) : "");
+    make_.set(time_, counting ? duration(*left) + " left" : "");
     make_.set(headline_, counting ? "" : headline());
-    make_.set(details_, counting ? "left" + (elapsed.empty() ? "" : ", " + elapsed) :
-                        left && mode() == Mode::active ? duration(*left) + " left" : elapsed);
+    make_.set(details_, counting || !left || mode() != Mode::active ? elapsed : duration(*left) + " left");
     make_.set(layer_, state_.layer && state_.total_layers
                           ? "Layer " + std::to_string(*state_.layer) + " of " + std::to_string(*state_.total_layers) : "");
 }
@@ -322,7 +318,7 @@ void PrintScreen::primary_action()
 {
     switch (mode()) {
     case Mode::recovery:
-        dialogs_.confirm("Recover print", "Continue the saved job?", "Continue", [this] { report(printer_.print(PrintAction::recover)); });
+        dialogs_.confirm("Continue print", "Continue the saved job?", "Continue", [this] { report(printer_.print(PrintAction::recover)); });
         break;
     case Mode::complete:
         reprint();
@@ -357,8 +353,8 @@ void PrintScreen::reprint()
         ui_.open<FileScreen>(state_.filename);
         return;
     }
-    dialogs_.ask("Reprint", "Print " + file_name(state_.filename) + " again with the same toolheads, filament and preferences?",
-                 "Change", [this] { ui_.open<FileScreen>(state_.filename); }, "Reprint", [this] {
+    dialogs_.ask("Print again?", "Print " + file_name(state_.filename) + " again with the same toolheads, filament and preferences?",
+                 "Change", [this] { ui_.open<FileScreen>(state_.filename); }, "Print again", [this] {
         if (!state_.last_options) return;
         JobOptions options;
         options.mapping = state_.last_options->mapping;
@@ -400,7 +396,7 @@ constexpr float bed_size = 270;
 // The view of the bed on the left and the list on the right.
 void ObjectsScreen::build()
 {
-    header("Skip Objects");
+    header("Skip objects");
     map_ = make_.panel(root_, 14, 57, map_size, map_size);
     Widgets::set_background(map_, theme().card);
     list_ = make_.scroll(root_, 57, map_size, 232, 234);
@@ -409,10 +405,10 @@ void ObjectsScreen::build()
     filled_ = false;
 }
 
-// What to do, or how many objects are selected.
+// The button says how many objects are selected.
 std::string ObjectsScreen::hint() const
 {
-    return objects_.empty() ? "" : chosen_.empty() ? "Tap the objects to skip." : std::to_string(chosen_.size()) + " selected";
+    return objects_.empty() ? "" : "Tap what should not be printed any further.";
 }
 
 // The object is not printed any more.
@@ -436,7 +432,9 @@ void ObjectsScreen::update()
         }
         fill();
     }
-    Widgets::enable(skip_, !chosen_.empty() && state_.active());
+    const auto count = chosen_.size();
+    make_.set_caption(skip_, count > 1 ? "Skip " + std::to_string(count) + " objects" : "Skip object");
+    Widgets::enable(skip_, count > 0 && state_.active());
 }
 
 // Selects an object, or takes it out of the selection.
@@ -524,7 +522,7 @@ void ObjectsScreen::skip()
 {
     const auto count = chosen_.size();
     const auto what = count == 1 ? *chosen_.begin() : std::to_string(count) + " objects";
-    dialogs_.warn("Skip Objects", "Stop printing " + what + "? This cannot be undone.", "Skip", [this] {
+    dialogs_.warn("Skip objects", "Stop printing " + what + "? This cannot be undone.", count == 1 ? "Skip object" : "Skip objects", [this] {
         const bool accepted = printer_.skip_objects({chosen_.begin(), chosen_.end()});
         if (accepted) chosen_.clear();
         report(accepted);

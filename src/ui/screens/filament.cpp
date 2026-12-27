@@ -33,7 +33,7 @@ std::string feeder_step(const FeederState& feeder)
     if (step == "wait_insert") return "Insert filament";
     if (ends_with(step, "_homing")) return "Homing";
     if (ends_with(step, "_picking")) return "Picking up the toolhead";
-    if (ends_with(step, "_heating")) return "Heating Nozzle";
+    if (ends_with(step, "_heating")) return "Heating nozzle";
     if (ends_with(step, "heat_finish")) return "Hot";
     if (ends_with(step, "_feeding")) return "Feeding filament";
     if (ends_with(step, "_extruding")) return "Extruding";
@@ -70,7 +70,7 @@ void FilamentCards::build(Ui& ui, lv_obj_t* parent, int top, int height)
         view.swatch = make.patch(card, 8, 8, 20, height - 16, theme().track);
         // Four lines, spread over the height of the card.
         const auto line = [height](int number) { return 4 + (height - 8) * number / 4; };
-        make.text(card, tool_title(tool), 38, line(0), 90, theme().small, theme().subtle);
+        make.fitting_text(card, tool_title(tool), 38, line(0), 90, theme().small, theme().subtle);
         view.temperature = make.text(card, "", width - 56, line(0), 48, theme().small, theme().subtle);
         Widgets::align_right(view.temperature);
         view.material = make.text(card, "", 38, line(1) - 1, width - 44, theme().strong, theme().ink);
@@ -86,7 +86,7 @@ void FilamentCards::update(const Widgets& make, const PrinterState& state)
         const auto& slot = state.filament[tool];
         const auto& view = cards_[tool];
         const bool known = !slot.material.empty() && slot.material != "NONE";
-        make.set(view.material, slot.loaded == false ? "No Filament" : known ? filament_name(slot) : slot.loaded ? "Unknown" : "--");
+        make.set(view.material, slot.loaded == false ? "Empty" : known ? filament_name(slot) : slot.loaded ? "Unknown" : "--");
         const auto* spool = slot.loaded != false && slot.spool > 0 ? state.spoolman.find(slot.spool) : nullptr;
         make.set(view.vendor, slot.loaded == false || !known || slot.vendor == "NONE" ? "" : slot.vendor);
         if (needs_spool(state, tool)) {
@@ -149,7 +149,7 @@ ProfileScreen::ProfileScreen(Ui& ui, int tool) : Screen(ui), tool_(tool)
 // Brand, type and variant at the top, and colors below.
 void ProfileScreen::build()
 {
-    header("Filament Details");
+    header("Filament details");
     const auto field = [this](const char* title, const std::string& value, int left, Click choose) {
         make_.text(root_, title, left + 3, 56, 140, theme().small, theme().subtle);
         make_.button(root_, value, left, 75, 144, 41, std::move(choose));
@@ -293,7 +293,7 @@ void ColorScreen::show()
 // A button for each toolhead. Several can be chosen.
 void FeederScreen::build()
 {
-    header(unload_ ? "Unloading Mode" : "Loading Mode");
+    header(unload_ ? "Unload filament" : "Load filament");
     make_.text(root_, unload_ ? "Select the toolheads to unload." : "Insert the filament, then select the toolheads to load.",
                14, 56, 452, theme().small, theme().subtle);
     for (int tool = 0; tool < tool_count; ++tool) {
@@ -306,7 +306,7 @@ void FeederScreen::build()
         if (chosen_[tool]) make_.text(item, LV_SYMBOL_OK, 192, 11, 24, theme().body, theme().accent);
     }
     if (!unload_) {
-        make_.button(root_, "Manual Loading", 14, 236, 223, 45, [this] {
+        make_.button(root_, "Load by hand", 14, 236, 223, 45, [this] {
             const auto tools = chosen_tools();
             ui_.open<ManualLoadScreen>(tools.empty() ? 0 : tools.front());
         });
@@ -350,7 +350,7 @@ void FeederScreen::update()
         const auto step = feeder_step(feeder);
         make_.set(details_[tool], feeder.present != true ? "No feeder detected" :
                                   !unload_ && feeder.automatic == false ? "Automatic loading is off" :
-                                  filament_name(state_.filament[tool]) + (step.empty() ? "" : " | " + step));
+                                  filament_name(state_.filament[tool]) + (step.empty() ? "" : ", " + step));
     }
     Widgets::enable(start_, state_.can_handle_filament() && !state_.busy && !chosen_tools().empty());
 }
@@ -358,7 +358,7 @@ void FeederScreen::update()
 // One line for each toolhead, and room for a picture and advice.
 void FeedingScreen::build()
 {
-    header(state_.feeding.unload ? "Unloading" : "Loading");
+    header(state_.feeding.unload ? "Unload filament" : "Load filament");
     headline_ = make_.text(root_, "", 14, 58, 410, theme().title, theme().ink);
     int row = 0;
     steps_ = {};
@@ -409,14 +409,14 @@ void FeedingScreen::update()
         make_.set(steps_[row], row < job.current ? "Done" : !current ? "Waiting" : waiting ? "Hot" :
                                job.state == State::failed ? "Failed" : job.state == State::stopped ? "Stopped" :
                                step.empty() ? "Working" : step);
-        Widgets::set_text_color(steps_[row], row < job.current ? theme().good : current ? theme().ink : theme().disabled);
+        Widgets::set_text_color(steps_[row], row < job.current ? theme().good : current ? theme().ink : theme().subtle);
     }
     make_.set(advice_, advice());
     if (picture_) Widgets::show(picture_, waiting);
     Widgets::show(stop_, job.active());
     Widgets::enable(stop_, job.state != State::stopping);
     Widgets::show(primary_, waiting || !job.active());
-    make_.set_caption(primary_, waiting ? "Continue" : job.state == State::finished ? "Done" : "Retry");
+    make_.set_caption(primary_, waiting ? "Continue" : job.state == State::finished ? "Done" : "Try again");
 }
 
 // Continue, done or retry, depending on how things went.
@@ -431,7 +431,7 @@ void FeedingScreen::primary_action()
         // Only what is still to be done.
         const auto next = job.tools.begin() + static_cast<std::ptrdiff_t>(std::min(job.current, job.tools.size()));
         if (printer_.feeder({next, job.tools.end()}, job.unload)) ui_.rebuild();
-        else dialogs_.inform("Cannot retry yet", printer_.refusal().empty() ? "Wait until the printer is idle." : printer_.refusal());
+        else dialogs_.inform("Cannot try again yet", printer_.refusal().empty() ? "Wait until the printer is idle." : printer_.refusal());
     }
 }
 
@@ -473,25 +473,25 @@ ManualLoadScreen::Stage ManualLoadScreen::stage() const
         return {"Is the color clean?", "Purge again until only the new filament comes out.",
                 "Finish", ManualFeed::finish, "Purge again", ManualFeed::flush};
     }
-    if (step == "prepare_fail") return {"Preparing failed", state_.message, "Retry", ManualFeed::prepare};
-    if (step == "extrude_fail") return {"Extruding failed", state_.message, "Retry", ManualFeed::extrude};
-    if (step == "flush_fail") return {"Purging failed", state_.message, "Retry", ManualFeed::flush};
+    if (step == "prepare_fail") return {"Preparing failed", state_.message, "Try again", ManualFeed::prepare};
+    if (step == "extrude_fail") return {"Extruding failed", state_.message, "Try again", ManualFeed::extrude};
+    if (step == "flush_fail") return {"Purging failed", state_.message, "Try again", ManualFeed::flush};
     if (state_.busy || (started() && !step.empty())) {
         const auto doing = feeder_step(feeder);
         return {doing.empty() ? "Working" : doing, "Keep your hands away from the toolhead.", "", ManualFeed::prepare, "",
                 ManualFeed::prepare, true};
     }
     if (step == "finish") return {"Loaded", "The filament is loaded. Set its profile if it changed.", "", ManualFeed::prepare};
-    return {"Load by hand", "The printer picks up the toolhead and heats the nozzle. Then you push the filament in.",
+    return {"Prepare the toolhead", "The printer picks up the toolhead and heats the nozzle. Then you push the filament in.",
             "Prepare", ManualFeed::prepare};
 }
 
 // The toolhead at the top, instructions in the middle, buttons below.
 void ManualLoadScreen::build()
 {
-    header("Manual Loading");
+    header("Load by hand");
     for (int tool = 0; tool < tool_count; ++tool) {
-        tools_[tool] = make_.button(root_, tool_title(tool), 14 + 115 * tool, 56, 107, 38, [this, tool] {
+        tools_[tool] = make_.option(root_, tool_title(tool), 14 + 115 * tool, 56, 107, 38, [this, tool] {
             tool_ = tool;
             ui_.rebuild();
         }, tool_ == tool);
@@ -545,7 +545,7 @@ bool ManualLoadScreen::leave()
 // One line for each feeder.
 void FeederServiceScreen::build()
 {
-    header("Filament Feeder");
+    header("Filament feeder");
     for (int tool = 0; tool < tool_count; ++tool) {
         auto* card = make_.panel(root_, 14, 56 + tool * 53, 376, 48);
         make_.text(card, tool_title(tool), 10, 3, 120, theme().strong, theme().ink);

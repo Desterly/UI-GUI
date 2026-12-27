@@ -34,14 +34,14 @@ void SettingsScreen::build()
     ethernet_ = ui_.indicators().ethernet;
     wifi_ = make_.value_row(list, index++, "Wi-Fi", [this] { ui_.open<NetworkScreen>(); }, 120, true);
     if (!ethernet_.empty()) make_.set(make_.value_row(list, index++, "Ethernet", [] {}, 200), ethernet_);
-    lan_ = make_.value_row(list, index++, "LAN Mode", [this] { ui_.open<LanScreen>(); }, 60, true);
-    add("Print Preferences", [this] { ui_.open<PreferencesScreen>(); });
-    add("Device Calibration", [this] { ui_.open<CalibrationScreen>(); });
+    lan_ = make_.value_row(list, index++, "LAN mode", [this] { ui_.open<LanScreen>(); }, 60, true);
+    add("Print preferences", [this] { ui_.open<PreferencesScreen>(); });
+    add("Device calibration", [this] { ui_.open<CalibrationScreen>(); });
     add("Maintenance", [this] { ui_.open<MaintenanceScreen>(); });
-    make_.set(make_.value_row(list, index++, "Screen Timeout", [this] { ui_.open<TimeoutScreen>(); }, 100, true),
+    make_.set(make_.value_row(list, index++, "Screen timeout", [this] { ui_.open<TimeoutScreen>(); }, 100, true),
               timeout_label(ui_.settings().screen_timeout()));
-    add("Export Time-lapse", [this] { ui_.open<TimelapseScreen>(); });
-    add("Storage Capacity", [this] { ui_.open<StorageScreen>(); });
+    add("Export time-lapse", [this] { ui_.open<TimelapseScreen>(); });
+    add("Storage capacity", [this] { ui_.open<StorageScreen>(); });
     add("About", [this] { ui_.open<AboutScreen>(); });
     add("Language", [this] { ui_.open<LanguageScreen>(); });
 }
@@ -70,14 +70,14 @@ void AboutScreen::build()
 {
     header("About");
     auto* list = make_.scroll(root_, 57, 220);
-    constexpr const char* titles[]{"Device Name", "Firmware Version", "Storage Capacity", "Serial Number", "MAC Address"};
+    constexpr const char* titles[]{"Device name", "Firmware version", "Storage capacity", "Serial number", "MAC address"};
     const Click pages[]{[this] { ui_.open<IdentityScreen>(); }, [this] { ui_.open<FirmwareScreen>(); },
                         [this] { ui_.open<StorageScreen>(); }, {}, {}};
     for (int index = 0; index < 5; ++index) {
         values_[index] = make_.value_row(list, index, titles[index], pages[index] ? pages[index] : Click([] {}), 196);
     }
     make_.row(list, 5, "Certifications", [this] { ui_.open<CertificationScreen>(); });
-    make_.text(root_, "u1-gui | " U1_GUI_VERSION, 16, 288, 374, theme().small, theme().subtle);
+    make_.text(root_, "u1-gui " U1_GUI_VERSION, 16, 288, 374, theme().small, theme().subtle);
 }
 
 // Fills in what is known.
@@ -95,11 +95,11 @@ void AboutScreen::update()
 void TimeoutScreen::build()
 {
     header("Screen timeout");
-    make_.text(root_, "Turn this display off after inactivity. Tap to wake.", 14, 57, 376, theme().small,
+    make_.text(root_, "The screen turns off when it is not used for this long. Tap it to wake it.", 14, 57, 376, theme().small,
                theme().subtle, 2);
     int index = 0;
     for (const int seconds : SettingsStore::screen_timeouts) {
-        make_.button(root_, timeout_label(seconds), 14 + index % 2 * 192, 104 + index / 2 * 62, 184, 54, [this, seconds] {
+        make_.option(root_, timeout_label(seconds), 14 + index % 2 * 192, 104 + index / 2 * 62, 184, 54, [this, seconds] {
             if (ui_.settings().save_screen_timeout(seconds)) ui_.back();
             else say("Could not save screen timeout.");
         }, seconds == ui_.settings().screen_timeout());
@@ -154,25 +154,25 @@ void choose_sensitivity(Ui& ui, Detector detector, const std::string& title, std
 // Matching filaments is a setting of the interface. All others belong to the printer.
 void PreferencesScreen::build()
 {
-    header("Print Preferences");
+    header("Print preferences");
     auto* list = make_.scroll(root_, 57, 213);
     int index = 0;
-    match_ = make_.value_row(list, index++, "Filament Auto Mapping", [this] {
+    match_ = make_.value_row(list, index++, "Filament auto mapping", [this] {
         if (!ui_.settings().save_match_filament(!ui_.settings().match_filament())) say("Could not save this setting");
     });
-    constexpr const char* titles[]{"Auto-Refill", "Allow auto-refill with different colors", "LED Off After Print",
-                                   "Air Printing Detection"};
+    constexpr const char* titles[]{"Auto-refill", "Allow auto-refill with different colors", "LED off after print",
+                                   "Air printing detection"};
     for (int field = 0; field < 4; ++field) {
         values_[field] = make_.value_row(list, index++, titles[field], [this, field] {
             const auto current = state_.preferences[field];
             report(current && printer_.prefer(static_cast<Preference>(field), !*current));
         });
     }
-    sensitivity_ = make_.value_row(list, index++, "Air Printing Detection Sensitivity", [this] {
-        choose_sensitivity(ui_, Detector::entangle, "Detection Sensitivity", [this](bool accepted) { report(accepted); });
+    sensitivity_ = make_.value_row(list, index++, "Air printing detection sensitivity", [this] {
+        choose_sensitivity(ui_, Detector::entangle, "Detection sensitivity", [this](bool accepted) { report(accepted); });
     }, 70);
-    make_.row(list, index++, "Auto Loading", [this] { ui_.open<FeederServiceScreen>(); });
-    make_.row(list, index++, "AI Monitoring", [this] { ui_.open<MonitoringScreen>(); });
+    make_.row(list, index++, "Filament feeder", [this] { ui_.open<FeederServiceScreen>(); });
+    make_.row(list, index++, "AI monitoring", [this] { ui_.open<MonitoringScreen>(); });
     notice(276, 14, 0, 2);
 }
 
@@ -187,9 +187,9 @@ void PreferencesScreen::update()
 // Each detector has a switch and a level.
 void MonitoringScreen::build()
 {
-    header("AI Monitoring");
+    header("AI monitoring");
     auto* list = make_.scroll(root_, 57, 213);
-    constexpr const char* titles[]{"AI Monitoring", "Spaghetti Detection", "Foreign Object Detection", "Nozzle Clumping Detection"};
+    constexpr const char* titles[]{"AI monitoring", "Spaghetti detection", "Foreign object detection", "Nozzle clumping detection"};
     int index = 0;
     for (int field = 0; field < 4; ++field) {
         values_[field] = make_.value_row(list, index++, titles[field], [this, field] {
@@ -197,7 +197,7 @@ void MonitoringScreen::build()
             if (!current) return;
             const auto change = [this, field, current] { report(printer_.ai(field, !*current)); };
             if (*current && state_.active()) {
-                dialogs_.confirm("AI Monitoring", "Print in progress. Disable AI monitoring anyway?", "Turn off", change);
+                dialogs_.confirm("AI monitoring", "Print in progress. Disable AI monitoring anyway?", "Turn off", change);
             } else {
                 change();
             }

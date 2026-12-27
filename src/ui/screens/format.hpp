@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "printer/job_file.hpp"
 #include "printer/state.hpp"
 
 #include <optional>
@@ -53,4 +54,12 @@ inline std::string filament_name(const FilamentState& filament)
 inline std::string level_name(const std::string& level)
 {
     return level == "low" ? "Low" : level == "medium" ? "Medium" : level == "high" ? "High" : "--";
+}
+
+// The name of a file without ".gcode", which says nothing new here.
+inline std::string file_title(const std::string& path)
+{
+    const auto name = file_name(path);
+    const auto extension = file_extension(path);
+    return extension == ".gcode" ? name.substr(0, name.size() - extension.size()) : name;
 }

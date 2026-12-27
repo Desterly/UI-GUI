@@ -134,7 +134,7 @@ class OffsetScreen : public GuidedScreen {
 public:
     // `done` is set when the offsets were measured and saved.
     explicit OffsetScreen(Ui& ui, std::shared_ptr<bool> done = {})
-        : GuidedScreen(ui, "Toolhead Offset", MachineState::offset_calibration), done_(std::move(done)) {}
+        : GuidedScreen(ui, "Toolhead offset", MachineState::offset_calibration), done_(std::move(done)) {}
 
 protected:
     Action enter_action() override;
@@ -148,7 +148,7 @@ private:
 // Levels the bed with its four screws.
 class ScrewsScreen : public GuidedScreen {
 public:
-    explicit ScrewsScreen(Ui& ui) : GuidedScreen(ui, "Manual Leveling", MachineState::screw_leveling) {}
+    explicit ScrewsScreen(Ui& ui) : GuidedScreen(ui, "Manual leveling", MachineState::screw_leveling) {}
 
 protected:
     Action enter_action() override;

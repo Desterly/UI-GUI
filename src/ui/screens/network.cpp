@@ -21,12 +21,6 @@ const char* security_label(WifiSecurity security)
     default: return "Unsupported security";
     }
 }
-
-// The name of a network and its protection.
-std::string network_title(const WifiNetwork& network)
-{
-    return network.ssid + " | " + security_label(network.security);
-}
 }
 
 // Asks for the current mode and code.
@@ -35,24 +29,24 @@ LanScreen::LanScreen(Ui& ui) : Screen(ui) { printer_.query(Query::account); }
 // Three cards: the mode, the access code and the clients.
 void LanScreen::build()
 {
-    header("Local Area Network");
+    header("Local area network");
     const auto line = [this](const char* title, int top) {
         auto* card = make_.panel(root_, 14, top, 376, 56);
         make_.text(card, title, 14, 5, 200, theme().small, theme().subtle);
         return card;
     };
-    auto* mode = line("LAN Mode", 57);
+    auto* mode = line("LAN mode", 57);
     mode_ = make_.text(mode, "", 14, 27, 220, theme().strong, theme().ink);
     change_ = make_.button(mode, "", 244, 8, 122, 40, [this] {
         if (!state_.lan_mode) return;
         const bool lan = !*state_.lan_mode;
-        dialogs_.confirm("LAN Mode", lan ? "Account services will disconnect in LAN Mode. Turn it on?" : "Turn LAN mode off and use the cloud again?",
+        dialogs_.confirm("LAN mode", lan ? "Account services will disconnect in LAN mode. Turn it on?" : "Turn LAN mode off and use the cloud again?",
                          lan ? "Turn on" : "Turn off",
                          [this, lan] { report(printer_.change_lan(lan)); });
     });
     auto* access = line("Access code", 119);
-    code_ = make_.text(access, "", 14, 27, 220, theme().strong, theme().accent);
-    refresh_ = make_.button(access, "Refresh", 244, 8, 122, 40, [this] {
+    code_ = make_.text(access, "", 14, 27, 220, theme().strong, theme().ink);
+    refresh_ = make_.button(access, "New code", 244, 8, 122, 40, [this] {
         dialogs_.confirm("New access code?", "Programs that use the old code have to be connected again.", "New code",
                          [this] { report(printer_.query(Query::access_code)); });
     });
@@ -86,18 +80,22 @@ NetworkScreen::NetworkScreen(Ui& ui) : Screen(ui)
 void NetworkScreen::build()
 {
     header("Wi-Fi", false);
-    make_.button(root_, "Scan", 14, 56, 88, 40, [this] {
+    auto* radio = make_.panel(root_, 14, 56, 376, 46);
+    link_ = make_.text(radio, "", 14, 13, 232, theme().body, theme().good);
+    power_ = make_.button(radio, "Turn on", 254, 4, 118, 38, [this] { toggle_radio(); });
+    scan_ = make_.button(root_, "Scan", 14, 108, 88, 40, [this] {
         say(ui_.wifi() && ui_.wifi()->scan() ? "" : "Wi-Fi scan unavailable");
     });
-    make_.button(root_, "Saved", 110, 56, 88, 40, [this] { ui_.open<SavedNetworksScreen>(); });
-    make_.button(root_, "Hidden", 206, 56, 88, 40, [this] { ui_.open<JoinNetworkScreen>(JoinNetworkScreen::Kind::hidden); });
-    power_ = make_.button(root_, "Turn on", 302, 56, 88, 40, [this] { toggle_radio(); });
-    link_ = make_.text(root_, "", 14, 111, 250, theme().small, theme().good);
-    make_.button(root_, "Disconnect", 270, 103, 120, 34, [this] {
+    make_.button(root_, "Saved", 110, 108, 88, 40, [this] { ui_.open<SavedNetworksScreen>(); });
+    make_.button(root_, "Hidden", 206, 108, 88, 40, [this] { ui_.open<JoinNetworkScreen>(JoinNetworkScreen::Kind::hidden); });
+    disconnect_ = make_.button(root_, "Disconnect", 302, 108, 88, 40, [this] {
         say(ui_.wifi() && ui_.wifi()->disconnect() ? "" : "Could not disconnect");
     });
-    list_ = make_.scroll(root_, 144, 96);
-    compatible_ = make_.button(root_, "", 14, 247, 376, 38, [this] { toggle_compatible(); });
+    list_ = make_.scroll(root_, 154, 96);
+    auto* option = make_.tile(root_, 14, 254, 376, 34, [this] { toggle_compatible(); });
+    make_.text(option, "Maximum compatibility", 14, 7, 280, theme().body, theme().ink);
+    compatible_ = make_.text(option, "", 302, 7, 60, theme().body, theme().subtle);
+    Widgets::align_right(compatible_);
     notice(292);
     filled_ = false;
 }
@@ -130,7 +128,7 @@ void NetworkScreen::toggle_compatible()
 {
     if (!ui_.wifi() || !status_.compatible) return;
     const bool on = !*status_.compatible;
-    dialogs_.confirm("Maximum Compatibility", on ? "Helps with some routers, but Wi-Fi gets slower. The connection drops for a moment. Turn it on?"
+    dialogs_.confirm("Maximum compatibility", on ? "Helps with some routers, but Wi-Fi gets slower. The connection drops for a moment. Turn it on?"
                                                  : "The connection drops for a moment. Turn it off?", on ? "Turn on" : "Turn off", [this, on] {
         const bool accepted = ui_.wifi()->set_compatible(on);
         if (accepted) ui_.settings().save_wifi_compatible(on);
@@ -147,18 +145,22 @@ void NetworkScreen::update()
                                                      : "Connected to " + status_.connected);
     Widgets::set_text_color(link_, status_.connected.empty() ? theme().subtle : theme().good);
     make_.set_caption(power_, status_.enabled ? "Turn off" : "Turn on");
-    make_.set_caption(compatible_, "Enable Maximum Compatibility: " + on_off(status_.compatible));
-    Widgets::enable(compatible_, status_.compatible.has_value() && !status_.busy);
+    Widgets::enable(power_, ui_.wifi() != nullptr);
+    Widgets::enable(scan_, status_.enabled);
+    Widgets::enable(disconnect_, !status_.connected.empty());
+    make_.set_switch(compatible_, status_.compatible);
+    Widgets::enable(lv_obj_get_parent(compatible_), status_.compatible.has_value() && !status_.busy);
     if (filled_ && revision == status_.revision) return;
     filled_ = true;
     lv_obj_clean(list_);
     int index = 0;
     for (const auto& network : status_.networks) {
-        make_.row(list_, index++, network_title(network), [this, network] {
+        auto* protection = make_.value_row(list_, index++, network.ssid, [this, network] {
             ui_.open<JoinNetworkScreen>(JoinNetworkScreen::Kind::nearby, network);
-        });
+        }, 150, true);
+        make_.set(protection, security_label(network.security));
     }
-    if (!index) make_.text(list_, status_.busy ? "Checking networks..." : "Tap Scan to find nearby networks", 12, 10, 340,
+    if (!index) make_.text(list_, !status_.enabled ? "Turn Wi-Fi on to find networks." : status_.busy ? "Looking for networks..." : "Tap Scan to find nearby networks.", 12, 10, 340,
                            theme().small, theme().subtle);
 }
 
@@ -187,11 +189,12 @@ void SavedNetworksScreen::update()
     lv_obj_clean(list_);
     int index = 0;
     for (const auto& network : status_.saved) {
-        make_.row(list_, index++, network_title(network), [this, network] {
+        auto* protection = make_.value_row(list_, index++, network.ssid, [this, network] {
             ui_.open<JoinNetworkScreen>(JoinNetworkScreen::Kind::saved, network);
-        });
+        }, 150, true);
+        make_.set(protection, security_label(network.security));
     }
-    if (!index) make_.text(list_, "No saved networks", 12, 10, 340, theme().small, theme().subtle);
+    if (!index) make_.text(list_, "No saved networks. The printer remembers a network once you join it.", 12, 10, 340, theme().small, theme().subtle, 2);
 }
 
 // `network` is empty for a hidden one.

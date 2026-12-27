@@ -13,8 +13,8 @@
 // In the order of CalibrationTask.
 const char* calibration_title(CalibrationTask task)
 {
-    constexpr const char* titles[]{"Multi-toolhead Offset Calibration", "Heated Bed Leveling", "Vibration Compensation",
-                                   "Motor Vibration Compensation"};
+    constexpr const char* titles[]{"Multi-toolhead offset calibration", "Heated bed leveling", "Vibration compensation",
+                                   "Motor vibration compensation"};
     return titles[static_cast<int>(task)];
 }
 
@@ -40,7 +40,7 @@ std::optional<Calibration> automatic(CalibrationTask task)
 // The checklist first, then the adjustments with their own pages.
 void CalibrationScreen::build()
 {
-    header("Device Calibration");
+    header("Device calibration");
     auto* list = make_.scroll(root_, 57, 196);
     const int width = make_.entry_width(list);
     int index = 0;
@@ -58,7 +58,7 @@ void CalibrationScreen::build()
     motor_ = make_.value_row(list, index++, "Use motor vibration compensation", [this] {
         report(state_.motor_compensation && printer_.compensate_motors(!*state_.motor_compensation));
     });
-    make_.row(list, index++, "Manual Leveling", [this] { ui_.open<ScrewsScreen>(); });
+    make_.row(list, index++, "Manual leveling", [this] { ui_.open<ScrewsScreen>(); });
     notice(266, 14, 220, 2);
     start_ = make_.button(root_, "Start", 246, 261, 144, 48, [this] { start(); }, true);
 }
@@ -94,7 +94,7 @@ void CalibrationScreen::start()
     const auto tasks = this->tasks();
     if (tasks.empty()) return;
     const bool plate = std::any_of(tasks.begin(), tasks.end(), [](CalibrationTask task) { return task != CalibrationTask::offset; });
-    dialogs_.confirm("Device Calibration", tasks.front() == CalibrationTask::offset
+    dialogs_.confirm("Device calibration", tasks.front() == CalibrationTask::offset
                                                ? "The printer asks you to take the build plate off and put it back. Is the printer clear?"
                                                : plate ? "The toolheads move by themselves. Is the build plate on, and the printer clear?" : "", "Start",
                      [this, tasks] { ui_.open<CalibrationRunScreen>(tasks); });
@@ -116,7 +116,7 @@ void CalibrationRunScreen::build()
     lv_obj_center(percent_);
     waiting_ = make_.spinner(dial_, 0, 0, 56);
     lv_obj_center(waiting_);
-    text_ = make_.text(root_, "", 208, 60, 258, theme().body, theme().caution, 3);
+    text_ = make_.text(root_, "", 208, 60, 258, theme().body, theme().ink, 3);
     rows_.clear();
     int row = 0;
     for (const auto& item : items_) {
@@ -189,10 +189,10 @@ std::string CalibrationRunScreen::progress() const
 {
     if (items_[current_].task != CalibrationTask::bed) return phase(state_);
     if (state_.bed_probe_state == "preheating" && state_.bed_preheat_left) {
-        return "Preheating the heated bed | " + std::to_string(*state_.bed_preheat_left) + " s left";
+        return "Preheating the heated bed, " + std::to_string(*state_.bed_preheat_left) + " s left";
     }
     if (state_.bed_probe_state == "probing" && state_.bed_point && state_.bed_points) {
-        return "Probing bed | " + std::to_string(*state_.bed_point) + " of " + std::to_string(*state_.bed_points);
+        return "Probing bed, " + std::to_string(*state_.bed_point) + " of " + std::to_string(*state_.bed_points);
     }
     return phase(state_);
 }
@@ -211,22 +211,22 @@ void CalibrationRunScreen::update()
         const auto state = items_[row].state;
         make_.set(rows_[row], names[static_cast<int>(state)]);
         Widgets::set_text_color(rows_[row], state == State::passed ? theme().good : state == State::failed ? theme().bad :
-                                            state == State::running ? theme().accent : theme().subtle);
+                                            state == State::running ? theme().ink : theme().subtle);
     }
     const bool failed = !ended() && items_[current_].state == State::failed;
     const bool working = !ended() && !failed;
     std::string text;
     if (failed) {
         text = items_[current_].text;
-        if (items_[current_].task == CalibrationTask::bed) text += "\nCheck that the build plate is on and flat, then retry.";
+        if (items_[current_].task == CalibrationTask::bed) text += "\nCheck that the build plate is on and flat, then try again.";
     } else if (working) {
         text = stopping_ ? "Stopping after the current step..." : progress();
         if (text.empty()) text = state_.message;
-    } else {
-        text = std::all_of(items_.begin(), items_.end(), [](const Item& item) { return item.state == State::passed; })
-                   ? "Calibration completed" : "Some calibrations did not finish";
     }
+    const bool passed = std::all_of(items_.begin(), items_.end(), [](const Item& item) { return item.state == State::passed; });
+    if (ended()) text = passed ? "Calibration completed" : "Some calibrations did not finish";
     make_.set(text_, text);
+    Widgets::set_text_color(text_, working ? theme().ink : passed ? theme().good : theme().caution);
     const bool counted = working && items_[current_].task == CalibrationTask::bed && state_.bed_point && state_.bed_points.value_or(0) > 0;
     const auto done = counted ? std::optional<int>(*state_.bed_point * 100 / *state_.bed_points)
                               : ended() ? std::optional<int>(100) : std::nullopt;
@@ -237,7 +237,7 @@ void CalibrationRunScreen::update()
     Widgets::enable(secondary_, !stopping_);
     make_.set_caption(secondary_, failed ? (current_ + 1 < items_.size() ? "Skip this one" : "Close") : "Stop");
     Widgets::show(primary_, !working);
-    make_.set_caption(primary_, failed ? "Retry" : "Done");
+    make_.set_caption(primary_, failed ? "Try again" : "Done");
 }
 
 // Skips the one that failed.
@@ -278,7 +278,7 @@ bool CalibrationRunScreen::leave()
 void GuidedScreen::build()
 {
     header(title_);
-    text_ = make_.text(root_, "", 14, 53, 452, theme().body, theme().accent, 2);
+    text_ = make_.text(root_, "", 14, 53, 452, theme().body, theme().ink, 2);
     list_ = make_.scroll(root_, 95, 178);
     notice(279, 14, 452, 2);
     shown_.clear();
@@ -404,7 +404,7 @@ GuidedScreen::Stage ScrewsScreen::stage()
         result.text = known ? "Adjust point " + std::to_string(*state_.screw_point) : "Waiting for the screw number";
         if (state_.screw_adjust) {
             char correction[65];
-            std::snprintf(correction, sizeof correction, " | %s %.3f mm", *state_.screw_adjust > 0 ? "CW" : "CCW",
+            std::snprintf(correction, sizeof correction, ", %s %.3f mm", *state_.screw_adjust > 0 ? "CW" : "CCW",
                           std::abs(*state_.screw_adjust));
             result.text += correction;
         }
@@ -421,7 +421,7 @@ GuidedScreen::Stage ScrewsScreen::stage()
     } else if (step == "adjust_complete") {
         result.text = "Manual leveling complete";
     } else if (step.find("failed") != std::string::npos || step.find("error") != std::string::npos) {
-        result.text = "Calibration could not complete. Exit and retry.";
+        result.text = "Calibration could not complete. Go back and try again.";
     } else {
         const auto current = phase(state_);
         result.text = current.empty() ? "Waiting for leveling status" : current;

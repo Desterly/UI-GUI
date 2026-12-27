@@ -24,7 +24,7 @@ TimelapseScreen::TimelapseScreen(Ui& ui) : Screen(ui), first_(state_.timelapses_
 // The list, and what can be done with the selected recordings.
 void TimelapseScreen::build()
 {
-    header("Export Time-lapse");
+    header("Export time-lapse");
     list_ = make_.scroll(root_, 57, 195);
     notice(264, 14, 120, 2);
     remove_ = make_.button(root_, "Delete", 140, 261, 100, 48, [this] { remove_chosen(); });
@@ -118,7 +118,7 @@ void TimelapseScreen::add_row(int index, const Timelapse& video)
         make_.text(item, LV_SYMBOL_VIDEO, 28, 19, 30, theme().strong, theme().subtle);
     }
     make_.text(item, video.name.empty() ? video.id : video.name, 82, 7, width - 124, theme().strong, theme().ink);
-    make_.text(item, video.date + (video.length.empty() ? "" : " | " + video.length), 82, 31, width - 124, theme().small, theme().subtle);
+    make_.text(item, video.date + (video.length.empty() ? "" : ", " + video.length), 82, 31, width - 124, theme().small, theme().subtle);
     make_.check_box(item, width - 33, 18, chosen);
 }
 
@@ -153,7 +153,7 @@ void TimelapseScreen::export_chosen()
 void TimelapseScreen::remove_chosen()
 {
     const auto count = chosen_.size();
-    dialogs_.warn("Delete Time-lapse", "Delete " + std::to_string(count) + (count == 1 ? " video" : " videos") + "? This cannot be undone.", "Delete",
+    dialogs_.warn("Delete time-lapse", "Delete " + std::to_string(count) + (count == 1 ? " video" : " videos") + "? This cannot be undone.", "Delete",
                      [this] {
         const bool accepted = printer_.remove_timelapses({chosen_.begin(), chosen_.end()});
         if (accepted) chosen_.clear();
