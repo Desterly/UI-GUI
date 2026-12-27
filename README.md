@@ -91,7 +91,7 @@ ctest --test-dir build-tests --output-on-failure
 
 ## Trying it on the printer
 
-There is no installer yet. These steps put the program in the place of the stock interface until the next restart, without changing any firmware files. They are written for paxx12's firmware. Use a wired connection if you can, because the program takes over Wi-Fi when it starts.
+These steps put the program in the place of the stock interface until the next restart, without changing any firmware files. To make it a permanent choice, [build it into paxx12's firmware](packaging/paxx12/README.md). They are written for paxx12's firmware. Use a wired connection if you can, because the program takes over Wi-Fi when it starts.
 
 The printer's `lmd` service starts the screen, and starts it again when it closes. Leave `lmd` running: it also runs the camera and the flow calculator, and flow calibration fails without it.
 
@@ -155,6 +155,7 @@ Bug reports, translations and pull requests are welcome. Please run the tests be
 | `src/ui/fonts` | Fonts of the themes. After changing one, run `make_fonts.sh` in this folder |
 | `src/ui/icons` | Icons. After changing one, run `make_images.py` in this folder |
 | `src/util` | JSON and file helpers |
+| `packaging/paxx12` | Adds u1-gui to a build of paxx12's firmware |
 | `tests` | Tests and the simulated printer |
 
 To add a screen, derive a class from `Screen`, create its widgets in `build()` and keep them current in `update()`. Open it with `ui_.open<YourScreen>()`, and add the new `.cpp` file to `CMakeLists.txt`. A page that returns a `section()` is shown next to the menu, which leaves it 404 of the 480 pixels. Other pages get the whole display.

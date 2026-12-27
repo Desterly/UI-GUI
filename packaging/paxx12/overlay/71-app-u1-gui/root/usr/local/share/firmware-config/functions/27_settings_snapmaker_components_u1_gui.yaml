@@ -1,0 +1,19 @@
+# Adds a choice to the setting of `26_settings_snapmaker_components_gui.yaml`.
+settings:
+  snapmaker_components:
+    items:
+      gui:
+        options:
+          u1-gui:
+            label: u1-gui
+            confirm: "Replace the stock Snapmaker touchscreen UI with u1-gui?\n\nu1-gui is a third-party touchscreen interface that is part of this firmware. It uses the saved Wi-Fi networks of the stock UI.\n\nThe printer reboots to apply the change."
+            cmd:
+              - bash
+              - -xec
+              - |
+                echo "WARNING: u1-gui is experimental and unofficial."
+                test -x /usr/local/bin/u1-gui
+                /usr/local/bin/extended-config.py add /oem/printer_data/config/extended/extended2.cfg components gui u1-gui
+                echo ""
+                echo ">> u1-gui selected. Rebooting..."
+                (sleep 3; /sbin/reboot) >/dev/null 2>&1 &
