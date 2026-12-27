@@ -1,13 +1,13 @@
-# u1-gui
+# U1-GUI
 
-An alternative touchscreen interface for the Snapmaker U1, built on [LVGL](https://lvgl.io) 9.6. It is open source, so that features can be added, changed and fixed.
+While the stock Snapmaker UI touchscreen interface works well, given that it's closed source it makes it difficult to make meaningful modifications or enhancements.  This was built as an opensource alternative. 
 
 ![Home, Printing, Files, Filament, Control and Movement](docs/images/screens.png)
 
 > [!WARNING]
-> **This is early work.** It moves motors and switches heaters, so stay close to the power switch when you try it, and use it at your own risk.
+> This is an independent project. It is not affiliated with, endorsed by or supported by Snapmaker.  While installing custom software does not automatically void the product warranty, any damage caused by or attributable to the installation or use of custom firmware is not covered under warranty. Use at your own risk. See Snapmaker Terms of Use for details.
 
-This is an independent project. It is not affiliated with, endorsed by or supported by Snapmaker.
+> Custom firmware and software is intended for users with appropriate technical knowledge. Ensure you understand the implications before proceeding.
 
 ## Features
 
@@ -30,22 +30,20 @@ Additional features:
 
 ### Not included
 
-Anything related to Snapmaker accounts and proprietary calibrations. Use the stock interface for those functions.
+Anything related to Snapmaker accounts and proprietary calibrations.
 
 ## Requirements
 
 - A Snapmaker U1. The main target is [paxx12's extended firmware](https://github.com/paxx12/SnapmakerU1-Extended-Firmware).
-- SSH access to the printer, to copy the program to it.
-- Linux or WSL to build it.
 
-The program is one file with its libraries built in. It uses what the firmware already provides: Moonraker, `wpa_supplicant` for Wi-Fi, and Python 3 for thumbnails. Guide pictures, most translations, and the fonts for languages that do not use the Latin alphabet are read from the printer and are not part of this repository.
+The GUI is one file with its libraries built in. It uses what the firmware already provides: Moonraker, `wpa_supplicant` for Wi-Fi, and Python 3 for thumbnails. Guide pictures, most translations, and the fonts for languages that do not use the Latin alphabet are read from the printer and are not part of this repository.
 
 ## Building
 
-Run these commands in the project directory. The build downloads LVGL, json-c and Paho MQTT C, so it needs an internet connection.
+A linux distribution (or WSL) is required to build.
+The build downloads LVGL, json-c and Paho MQTT C, so an internet connection is required.
 
-### For the printer, with Docker
-
+### With Docker
 This needs Docker with BuildKit and no other tools. On an x86-64 computer it cross-compiles.
 
 ```sh
@@ -54,7 +52,7 @@ docker build --platform linux/arm64 --output type=local,dest=dist-arm64 .
 
 The result is `dist-arm64/u1-gui`.
 
-### For the printer, without Docker
+### Without Docker
 
 On Debian or Ubuntu, with CMake 3.22 or newer:
 
@@ -71,7 +69,7 @@ The result is `build-arm64/u1-gui`.
 
 ### Previewing on a computer
 
-You can look at the main screens without a printer. This saves them as 480 × 320 PPM images, filled with sample data:
+Screens can be visualized without a printer. This saves them as 480 × 320 PPM images, filled with sample data:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -91,17 +89,17 @@ ctest --test-dir build-tests --output-on-failure
 
 ## Trying it on the printer
 
-These steps put the program in the place of the stock interface until the next restart, without changing any firmware files. To make it a permanent choice, [build it into paxx12's firmware](packaging/paxx12/README.md). They are written for paxx12's firmware. Use a wired connection if you can, because the program takes over Wi-Fi when it starts.
+These steps put the program in the place of the stock interface until the next restart, without changing any firmware files. To make it a permanent choice, [build it into paxx12's firmware](packaging/paxx12/README.md). 
 
 The printer's `lmd` service starts the screen, and starts it again when it closes. Leave `lmd` running: it also runs the camera and the flow calculator, and flow calibration fails without it.
 
-1. Make sure that nothing is printing, then copy the program to the printer. If an earlier copy is running, go back to the stock interface first (step 3).
+1. Make sure that nothing is printing, then copy the GUI to the printer. If an earlier copy is running, go back to the stock interface first (step 3).
 
    ```sh
    ssh root@PRINTER_IP 'cat > /tmp/u1-gui && chmod +x /tmp/u1-gui' < dist-arm64/u1-gui
    ```
 
-2. Log in with `ssh root@PRINTER_IP`. Put this program in front of the stock one, then close the stock one so that `lmd` starts this one:
+2. Log in with `ssh root@PRINTER_IP`. Mount this in place of the stock GUI, then kill the current process. `lmd` will restart the GUI:
 
    ```sh
    mount -o ro --bind /tmp/u1-gui /usr/bin/gui
@@ -158,7 +156,7 @@ Bug reports, translations and pull requests are welcome. Please run the tests be
 | `packaging/paxx12` | Adds u1-gui to a build of paxx12's firmware |
 | `tests` | Tests and the simulated printer |
 
-To add a screen, derive a class from `Screen`, create its widgets in `build()` and keep them current in `update()`. Open it with `ui_.open<YourScreen>()`, and add the new `.cpp` file to `CMakeLists.txt`. A page that returns a `section()` is shown next to the menu, which leaves it 404 of the 480 pixels. Other pages get the whole display.
+To add a screen, create a new class derived from `Screen`, create its widgets in `build()` and keep them current in `update()`. Open it with `ui_.open<YourScreen>()`, and add the new `.cpp` file to `CMakeLists.txt`. A page that returns a `section()` is shown next to the menu, which leaves it 404 of the 480 pixels. Other pages get the whole display.
 
 Pages never name a color or a font of their own. They ask the theme for a role, such as `theme().accent` or `theme().title`. To add a theme, describe it in a file like `src/ui/themes/gauges.cpp`, list it in `src/ui/theme.cpp`, and add the file to `CMakeLists.txt`. A test checks that every page follows the theme.
 
@@ -170,6 +168,7 @@ Pages never name a color or a font of their own. They ask the theme for a role, 
 - [Montserrat](https://github.com/JulietaUla/Montserrat) and [Font Awesome](https://fontawesome.com), the symbols in LVGL's built-in fonts
 - [Klipper](https://github.com/Klipper3d/klipper) and [Moonraker](https://github.com/Arksine/moonraker), which run the printer
 - [paxx12's extended firmware](https://github.com/paxx12/SnapmakerU1-Extended-Firmware), which makes running other software on the U1 practical
+- [Snapmaker](https://www.snapmaker.com) for the great printer
 
 ## License
 

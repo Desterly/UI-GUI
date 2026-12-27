@@ -1,8 +1,8 @@
-# u1-gui in paxx12's extended firmware
+# U1-GUI in paxx12's extended firmware
 
-These files add u1-gui to a build of [paxx12's extended firmware](https://github.com/paxx12/SnapmakerU1-Extended-Firmware). They form a [mod](https://github.com/paxx12/SnapmakerU1-Extended-Firmware/blob/develop/docs/mods.md): a folder of new files next to theirs. None of their files change, so updating the firmware project does not cause conflicts.
+These files add u1-gui to a build of [paxx12's extended firmware](https://github.com/paxx12/SnapmakerU1-Extended-Firmware). Installed as a [mod](https://github.com/paxx12/SnapmakerU1-Extended-Firmware/blob/develop/docs/mods.md): No stock or SnapmakerU1-Extended-Firmware files are changed, so updating the firmware project does not cause conflicts.
 
-The result starts with the stock screen. You choose u1-gui in Firmware Config, in the same setting that offers HelixScreen.
+This add's UI-GUI as an option in the extended firmware configuration page. 
 
 | File | What it does |
 | --- | --- |
@@ -13,7 +13,7 @@ The result starts with the stock screen. You choose u1-gui in Firmware Config, i
 
 ## What you need
 
-- Linux, or WSL on Windows. Keep the firmware project on the Linux side, such as in your home directory. The build stops on a Windows drive (`/mnt/c`), because file owners get lost there.
+- Linux, or WSL on Windows. 
 - Docker. On an x86-64 computer it also has to run ARM programs. Docker Desktop can do that already. Elsewhere, run this once after each restart:
 
   ```sh
@@ -49,19 +49,11 @@ The result starts with the stock screen. You choose u1-gui in Firmware Config, i
    ./dev.sh make build PROFILE=extended-u1gui OUTPUT_FILE=firmware/U1_extended_u1gui.bin
    ```
 
-The result is `~/u1-firmware/firmware/U1_extended_u1gui.bin`. Other mods can be added to the profile, such as `extended-u1gui-devel`.
-
-After a change of u1-gui, repeat steps 1, 3 and 4. To move to a newer firmware, run `git pull` in the firmware project before that.
+The result is `~/u1-firmware/firmware/U1_extended_u1gui.bin`. 
 
 ## Installing
 
-Do this while nothing is printing. As with any firmware update, changes to system files are reset, but settings and print files stay.
-
-1. Copy the `.bin` file to a USB drive that is formatted as FAT32, and plug it into the printer.
-2. Install it on the stock touchscreen under **Settings > About > Firmware Version > Local Update**. The printer restarts with the stock screen.
-3. Open `http://PRINTER_IP/firmware-config/`. Under **Snapmaker Components**, set **Touchscreen GUI** to **u1-gui**. The printer restarts again.
-
-The internal camera must not be set to none, because the service that starts the screen does not run then.
+Install the extended firmware as normal.  Refer to Paxx12 for more information.
 
 ## Going back
 
