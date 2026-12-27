@@ -317,6 +317,8 @@ struct PrinterState : KlipperStatus {
     bool active() const;
     // The printer can start something new.
     bool idle() const;
+    // The bed or a nozzle has a target.
+    bool heating() const;
     // Something moves or heats, or is about to.
     bool working() const;
     bool chamber_too_warm() const { return chamber && chamber_limit && *chamber >= *chamber_limit; }

@@ -237,7 +237,7 @@ TEST(filaments_are_matched_and_checked)
     f.tap("Print");
     CHECK(f.shows("Print anyway?"));
     f.screenshot("print-anyway");
-    f.tap("Print");
+    f.tap("Print anyway");
     f.settle();
     CHECK_EQUAL(f.mock.count("server.files.start_local_print"), 1U);
 }
@@ -355,7 +355,6 @@ TEST(flow_calibration_starts_with_the_used_toolheads)
     f.tap("Unload toolhead 3 after print");
     CHECK(f.shows("Flexible filament has to be unloaded by hand"));
     f.tap("Print");
-    f.accept();
     f.settle();
     bool sent = false;
     for (const auto& request : f.mock.requests) {
@@ -369,7 +368,6 @@ TEST(old_results_do_not_appear_on_other_screens)
     Fixture f;
     f.ui->open<ControlsScreen>(ControlsScreen::Tab::movement);
     f.tap("Home XY");
-    f.accept();
     f.settle();
     CHECK(f.shows("Homed"));
     run_for(f.mock, f.printer, 5.2);
@@ -387,7 +385,6 @@ TEST(a_print_can_be_started_and_stopped)
     f.tap("Next");
     f.tap("Next");
     f.tap("Print");
-    f.accept();
     CHECK(f.shows("Starting print"));
     f.status(R"({"print_stats": {"state": "printing", "filename": "a.gcode"}, "machine_state_manager": {"main_state": 1}})");
     f.tap("Stop");
@@ -1385,6 +1382,48 @@ TEST(shortened_names_keep_their_number)
     CHECK_EQUAL(Widgets::shown_text(label), "Печатающая головка 3");
 }
 
+TEST(heaters_can_be_turned_off_together)
+{
+    Fixture f;
+    f.ui->restart_at<ControlsScreen>();
+    f.settle();
+    const auto offered = [&f] { return !lv_obj_has_flag(lv_obj_get_parent(f.find("Turn off heaters")), LV_OBJ_FLAG_HIDDEN); };
+    CHECK(!offered());
+    f.status(R"({"extruder1": {"temperature": 90, "target": 200}})");
+    CHECK(offered());
+    f.screenshot("heaters-on");
+    f.tap("Turn off heaters");
+    f.settle();
+    CHECK_EQUAL(f.mock.scripts().back(), "TURN_OFF_HEATERS");
+    // A print needs them.
+    f.status(R"({"print_stats": {"state": "printing"}, "machine_state_manager": {"main_state": 1}})");
+    CHECK(!offered());
+}
+
+TEST(gauges_lead_to_their_settings_from_home_and_during_a_print)
+{
+    Fixture f;
+    f.tap("Bed");
+    CHECK(f.shows("Heated bed temperature"));
+    f.tap("Cancel");
+    f.tap("Toolhead 1");
+    CHECK(f.ui->is_open<ToolScreen>());
+    f.back();
+    f.tap("Chamber");
+    CHECK(f.ui->is_open<FanScreen>());
+    f.status(R"({"print_stats": {"state": "printing"}, "machine_state_manager": {"main_state": 1}, "toolhead": {"extruder": "extruder"}})");
+    f.ui->restart_at<PrintScreen>();
+    f.settle();
+    f.tap("Bed");
+    f.tap("6");
+    f.tap("5");
+    f.tap("Apply");
+    f.settle();
+    CHECK_EQUAL(f.mock.count("printer.control.bed_temp"), 1U);
+    f.tap("Toolhead 1");
+    CHECK(f.ui->is_open<ToolScreen>());
+}
+
 TEST(gauges_are_buttons)
 {
     Fixture f;
@@ -1406,7 +1445,6 @@ TEST(a_toolhead_offers_what_can_be_done_with_it)
     f.settle();
     CHECK(f.shows("Attach") && !f.shows("Park"));
     f.tap("Attach");
-    f.accept();
     f.settle();
     CHECK(f.shows("Filament") && f.shows("Nozzle"));
     // The first one is on the carriage, so it can only go back.
@@ -1510,14 +1548,31 @@ void check_theme(Fixture& f, const std::string& page)
     });
 }
 
+// The translated word for a toolhead, while a test looks at how it is shortened.
+std::string toolhead_word;
+
+// Every name of a toolhead still shows its number, however much of the name had to go.
+void check_toolheads(Fixture& f, const std::string& page)
+{
+    if (toolhead_word.empty()) return;
+    lv_obj_update_layout(f.ui->root());
+    visit(f.ui->root(), [&](lv_obj_t* object) {
+        const auto full = label_text(object);
+        if (full.rfind(toolhead_word, 0) != 0) return;
+        const std::string shown = lv_label_get_text(object);
+        if (shown.find(full[toolhead_word.size()]) == std::string::npos) throw std::runtime_error(page + " shows \"" + shown + "\" for " + full);
+    });
+}
+
 // Opens a screen from Home, draws it and goes back.
 template<class T, class... Args>
 void visit_screen(Fixture& f, const std::string& name, Args&&... args)
 {
     f.ui->open<T>(std::forward<Args>(args)...);
     f.settle();
-    if (&theme() == themes().front()) f.screenshot("all-" + name);
+    if (&theme() == themes().front() && toolhead_word.empty()) f.screenshot("all-" + name);
     check_theme(f, name);
+    check_toolheads(f, name);
     f.back();
     if (!f.shows("Choose a file")) throw std::runtime_error(name + " did not return home");
 }
@@ -1941,6 +1996,37 @@ TEST(every_screen_follows_the_theme)
     visit_every_screen(f);
 }
 
+TEST(toolheads_keep_their_numbers_in_every_language)
+{
+    const struct Restore {
+        ~Restore() { toolhead_word.clear(); }
+    } restore;
+    for (const std::string word : {"Tête d'impression ", "Печатающая головка ", "ツールヘッド"}) {
+        FakeRoot root("ui-names");
+        std::string english, local;
+        for (const char* number : {"1", "2", "3", "4"}) {
+            const std::string separator = english.empty() ? "{" : ", ";
+            english += separator + "\"nozzle" + number + "\": \"Toolhead " + number + "\"";
+            local += separator + "\"nozzle" + number + "\": \"" + word + number + "\"";
+        }
+        root.write("locales/en-GB.json", english + "}");
+        root.write("locales/de-DE.json", local + "}");
+        Ui::Options options;
+        options.resources = root.path.string();
+        Fixture f(std::move(options));
+        f.ui->translator().select("de-DE");
+        toolhead_word = word;
+        f.ui->rebuild();
+        visit_every_screen(f);
+        // With a material behind it.
+        f.open_file();
+        f.tap("Next");
+        check_toolheads(f, "mapping");
+        f.tap("Filament 1*");
+        check_toolheads(f, "the choice of a toolhead");
+    }
+}
+
 TEST(the_menu_leads_to_the_main_pages)
 {
     Fixture f;
@@ -2085,34 +2171,46 @@ TEST(alerts_wait_for_an_update_to_end)
 TEST(a_password_can_be_read_and_corrected)
 {
     Fixture f;
-    f.ui->open<JoinNetworkScreen>(JoinNetworkScreen::Kind::hidden);
-    f.settle();
-    std::vector<lv_obj_t*> fields;
+    lv_obj_t* field = nullptr;
     lv_obj_t* keys = nullptr;
-    visit(f.ui->root(), [&](lv_obj_t* object) {
-        if (lv_obj_check_type(object, &lv_textarea_class)) fields.push_back(object);
-        if (lv_obj_check_type(object, &lv_keyboard_class)) keys = object;
-    });
-    CHECK_EQUAL(fields.size(), 2U);
-    CHECK(lv_textarea_get_password_mode(fields[1]));
+    const auto look = [&] {
+        f.settle();
+        field = keys = nullptr;
+        visit(f.ui->root(), [&](lv_obj_t* object) {
+            if (lv_obj_check_type(object, &lv_textarea_class)) field = object;
+            if (lv_obj_check_type(object, &lv_keyboard_class)) keys = object;
+        });
+        CHECK(field && keys);
+    };
+    f.ui->open<JoinNetworkScreen>(JoinNetworkScreen::Kind::hidden);
+    look();
+    f.tap("Next");
+    CHECK(f.shows("Enter the name of the network first."));
+    // The check mark goes from the name to the password.
+    lv_textarea_set_text(field, "Workshop");
+    lv_obj_send_event(field, LV_EVENT_READY, nullptr);
+    look();
+    CHECK(f.shows("Join Workshop"));
+    CHECK(lv_textarea_get_password_mode(field));
     f.tap(LV_SYMBOL_EYE_OPEN);
-    CHECK(!lv_textarea_get_password_mode(fields[1]));
+    CHECK(!lv_textarea_get_password_mode(field));
     f.screenshot("password-shown");
     f.tap(LV_SYMBOL_EYE_CLOSE);
-    CHECK(lv_textarea_get_password_mode(fields[1]));
+    CHECK(lv_textarea_get_password_mode(field));
     // The keyboard goes away and comes back.
     lv_obj_send_event(keys, LV_EVENT_CANCEL, nullptr);
     CHECK(lv_obj_has_flag(keys, LV_OBJ_FLAG_HIDDEN));
-    lv_obj_send_event(fields[0], LV_EVENT_CLICKED, nullptr);
+    lv_obj_send_event(field, LV_EVENT_CLICKED, nullptr);
     CHECK(!lv_obj_has_flag(keys, LV_OBJ_FLAG_HIDDEN));
-    // The check mark goes from the name to the password, and then joins.
-    lv_obj_send_event(fields[0], LV_EVENT_READY, nullptr);
-    CHECK(lv_keyboard_get_textarea(keys) == fields[1]);
-    lv_textarea_set_text(fields[1], "typing error");
-    lv_obj_send_event(fields[1], LV_EVENT_READY, nullptr);
+    lv_textarea_set_text(field, "typing error");
+    lv_obj_send_event(field, LV_EVENT_READY, nullptr);
     f.settle();
     CHECK(f.shows("Check the network name and password, then try again."));
-    CHECK_EQUAL(std::string(lv_textarea_get_text(fields[1])), "typing error");
+    CHECK_EQUAL(std::string(lv_textarea_get_text(field)), "typing error");
+    // The name can still be corrected.
+    f.back();
+    look();
+    CHECK_EQUAL(std::string(lv_textarea_get_text(field)), "Workshop");
 }
 
 

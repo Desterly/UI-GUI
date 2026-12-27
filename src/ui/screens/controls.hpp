@@ -20,11 +20,11 @@ protected:
     std::string hint() const override;
 
 private:
-    lv_obj_t* build_cell(int index, const std::string& name, int high, Click on_click = {});
+    lv_obj_t* build_cell(int index, const std::string& name, int high, int height, Click on_click);
     void build_control();
     void build_toolheads();
     void build_movement();
-    void adjust(Control control);
+    void adjust_speed();
     void jog(int axis, double distance);
     void apply(Control control, int value) { report(printer_.set(control, value)); }
 
@@ -39,6 +39,8 @@ private:
     std::array<lv_obj_t*, 4> details_{};
     std::array<lv_obj_t*, 4> cells_{};
     lv_obj_t* light_ = nullptr;
+    // Only shown while something is heated.
+    lv_obj_t* cool_ = nullptr;
     // Where each toolhead is, and its nozzle.
     std::array<lv_obj_t*, 4> places_{};
     std::array<lv_obj_t*, 4> nozzles_{};

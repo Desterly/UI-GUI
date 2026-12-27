@@ -6,6 +6,7 @@
 #include "ui/ui.hpp"
 
 #include <cstring>
+#include <iterator>
 #include <utility>
 
 namespace {
@@ -21,6 +22,9 @@ const char* security_label(WifiSecurity security)
     default: return "Unsupported security";
     }
 }
+
+// The choices for a hidden network, in the order of the list.
+constexpr WifiSecurity hidden_modes[]{WifiSecurity::wpa, WifiSecurity::sae, WifiSecurity::open};
 }
 
 // Asks for the current mode and code.
@@ -82,7 +86,7 @@ void NetworkScreen::build()
     header("Wi-Fi", false);
     auto* radio = make_.panel(root_, 14, 56, 376, 46);
     link_ = make_.text(radio, "", 14, 13, 232, theme().body, theme().good);
-    power_ = make_.button(radio, "Turn on", 254, 4, 118, 38, [this] { toggle_radio(); });
+    power_ = make_.button(radio, "Turn on", 254, 3, 118, 40, [this] { toggle_radio(); });
     scan_ = make_.button(root_, "Scan", 14, 108, 88, 40, [this] {
         say(ui_.wifi() && ui_.wifi()->scan() ? "" : "Wi-Fi scan unavailable");
     });
@@ -200,7 +204,10 @@ void SavedNetworksScreen::update()
 // `network` is empty for a hidden one.
 JoinNetworkScreen::JoinNetworkScreen(Ui& ui, Kind kind, WifiNetwork network)
     : Screen(ui), kind_(kind), network_(std::move(network))
-{}
+{
+    // By far the most common kind.
+    if (kind_ == Kind::hidden && network_.ssid.empty()) network_.security = WifiSecurity::wpa;
+}
 
 // What the radio is doing.
 std::string JoinNetworkScreen::hint() const
@@ -208,38 +215,64 @@ std::string JoinNetworkScreen::hint() const
     return ui_.wifi() ? ui_.wifi()->snapshot().message : unavailable;
 }
 
-// Hidden networks also ask for a name and the protection. Saved ones need no password, and can be forgotten.
+// A keyboard needs most of the display, so a hidden network is asked for in two steps: its name, and then its password on
+// the same page as for any other network. Saved ones need no password, and can be forgotten.
 void JoinNetworkScreen::build()
 {
-    const bool saved = kind_ == Kind::saved;
-    const bool hidden = kind_ == Kind::hidden;
-    header(saved ? "Saved network" : "Join Wi-Fi", false);
     ssid_ = password_ = security_ = nullptr;
-    if (hidden) {
-        ssid_ = make_.entry(root_, "Network name (SSID)", 14, 54, 273, 42, 32);
-        security_ = make_.dropdown(root_, "WPA Personal\nWPA3 Personal\nOpen", 295, 54, 171, 42);
+    const auto security = network_.security;
+    if (kind_ == Kind::hidden) {
+        build_name();
+    } else if (kind_ == Kind::nearby && security != WifiSecurity::unsupported && security != WifiSecurity::open) {
+        build_password();
     } else {
-        make_.text(root_, network_.ssid, 14, 57, 432, theme().title, theme().ink);
-        make_.text(root_, security_label(network_.security), 14, 88, 440, theme().small, theme().subtle);
+        build_details();
     }
-    const bool supported = hidden || network_.security != WifiSecurity::unsupported;
-    if (supported && !saved && (hidden || network_.security != WifiSecurity::open)) {
-        password_ = make_.entry(root_, "Password", 14, 111, 268, 42, 64);
-        lv_textarea_set_password_mode(password_, true);
-        auto* reveal = make_.button(root_, LV_SYMBOL_EYE_OPEN, 288, 111, 48, 42, [] {});
-        Widgets::on_click(reveal, [this, reveal] {
-            const bool hide = !lv_textarea_get_password_mode(password_);
-            lv_textarea_set_password_mode(password_, hide);
-            make_.set_caption(reveal, hide ? LV_SYMBOL_EYE_OPEN : LV_SYMBOL_EYE_CLOSE);
-        });
-        std::vector<lv_obj_t*> fields;
-        if (ssid_) fields.push_back(ssid_);
-        fields.push_back(password_);
-        make_.keyboard(root_, 158, 125, std::move(fields), [this] { join(); });
+}
+
+// The name of a hidden network, and how it is protected.
+void JoinNetworkScreen::build_name()
+{
+    header("Join Wi-Fi", false);
+    ssid_ = make_.entry(root_, "Network name (SSID)", 14, 56, 206, 43, 32);
+    lv_textarea_set_text(ssid_, network_.ssid.c_str());
+    security_ = make_.dropdown(root_, "WPA Personal\nWPA3 Personal\nOpen", 228, 56, 140, 43);
+    for (uint32_t index = 0; index < std::size(hidden_modes); ++index) {
+        if (hidden_modes[index] == network_.security) lv_dropdown_set_selected(security_, index);
     }
-    if (supported) make_.button(root_, saved ? "Reconnect" : "Join", 344, 111, 122, 42, [this] { join(); }, true);
+    make_.button(root_, "Next", 376, 56, 90, 43, [this] { name_done(); }, true);
+    notice(103);
+    make_.keyboard(root_, 122, 192, {ssid_}, [this] { name_done(); });
+}
+
+void JoinNetworkScreen::build_password()
+{
+    header("Join " + network_.ssid, false);
+    password_ = make_.entry(root_, "Password", 14, 56, 268, 43, 64);
+    lv_textarea_set_password_mode(password_, true);
+    auto* reveal = make_.button(root_, LV_SYMBOL_EYE_OPEN, 290, 56, 48, 43, [] {});
+    Widgets::on_click(reveal, [this, reveal] {
+        const bool hide = !lv_textarea_get_password_mode(password_);
+        lv_textarea_set_password_mode(password_, hide);
+        make_.set_caption(reveal, hide ? LV_SYMBOL_EYE_OPEN : LV_SYMBOL_EYE_CLOSE);
+    });
+    make_.button(root_, "Join", 346, 56, 120, 43, [this] { join(); }, true);
+    notice(103);
+    make_.keyboard(root_, 122, 192, {password_}, [this] { join(); });
+}
+
+// A network that needs no password now.
+void JoinNetworkScreen::build_details()
+{
+    const bool saved = kind_ == Kind::saved;
+    header(saved ? "Saved network" : "Join Wi-Fi", false);
+    make_.text(root_, network_.ssid, 14, 57, 432, theme().title, theme().ink);
+    make_.text(root_, security_label(network_.security), 14, 88, 440, theme().small, theme().subtle);
+    if (network_.security != WifiSecurity::unsupported) {
+        make_.button(root_, saved ? "Reconnect" : "Join", 344, 111, 122, 44, [this] { join(); }, true);
+    }
     if (saved) {
-        make_.button(root_, "Forget network", 14, 166, 215, 44, [this] {
+        make_.button(root_, "Forget network", 14, 111, 215, 44, [this] {
             dialogs_.warn("Forget saved network?", "The printer will forget this wireless network.", "Forget", [this] {
                 if (ui_.wifi() && ui_.wifi()->forget(network_)) ui_.back();
                 else say("Could not forget network");
@@ -247,6 +280,16 @@ void JoinNetworkScreen::build()
         });
     }
     notice(290);
+}
+
+// An open network can be joined right away. The name is kept for when the user comes back to correct it.
+void JoinNetworkScreen::name_done()
+{
+    network_.ssid = lv_textarea_get_text(ssid_);
+    network_.security = hidden_modes[lv_dropdown_get_selected(security_)];
+    if (network_.ssid.empty()) say("Enter the name of the network first.");
+    else if (network_.security == WifiSecurity::open) join();
+    else ui_.open<JoinNetworkScreen>(Kind::nearby, network_);
 }
 
 // Clears the password once it has worked.
@@ -259,15 +302,10 @@ void JoinNetworkScreen::update()
     if (password_) lv_textarea_set_text(password_, "");
 }
 
-// Collects the fields and hands them to the radio. Our copy of the password is wiped afterwards.
+// Hands the network and the password to the radio. Our copy of the password is wiped afterwards.
 void JoinNetworkScreen::join()
 {
     auto network = network_;
-    if (ssid_) {
-        constexpr WifiSecurity modes[]{WifiSecurity::wpa, WifiSecurity::sae, WifiSecurity::open};
-        network.ssid = lv_textarea_get_text(ssid_);
-        network.security = modes[lv_dropdown_get_selected(security_)];
-    }
     std::string password = password_ ? lv_textarea_get_text(password_) : "";
     const auto name = network.ssid;
     const bool accepted = ui_.wifi() && ui_.wifi()->join(std::move(network), password, kind_ == Kind::saved);

@@ -26,7 +26,8 @@ void Screen::open()
 void Screen::header(const std::string& title, bool status)
 {
     const int width = make_.width_of(root_);
-    make_.button(root_, LV_SYMBOL_LEFT, 14, 10, 46, 38, [this] { ui_.back(); });
+    // It is used all the time, so it takes taps from the whole corner.
+    lv_obj_set_ext_click_area(make_.button(root_, LV_SYMBOL_LEFT, 14, 10, 46, 38, [this] { ui_.back(); }), make_.y(8));
     make_.heading(root_, title, 74, 15, width - 74 - (!status ? 14 : section() == Section::none ? 120 : 50));
     if (!status) return;
     connection_ = make_.text(root_, "", width - 154, 20, 140, theme().small, theme().caution);
@@ -37,6 +38,7 @@ void Screen::header(const std::string& title, bool status)
     if (section() != Section::none) return;
     stop_ = make_.button(root_, "E-stop", width - 104, 10, 90, 38, [this] { emergency_stop(); });
     Widgets::warn(stop_);
+    lv_obj_set_ext_click_area(stop_, make_.y(8));
     Widgets::show(stop_, false);
 }
 
@@ -106,6 +108,13 @@ void Screen::refresh()
     toggle(connection_, !state_.busy && !state_.working());
     show_notice();
     update();
+}
+
+// The same keypad wherever the temperature of the bed is shown.
+void Screen::heat_bed()
+{
+    dialogs_.number("Heated bed temperature", {state_.bed_target.value_or(0), 0, 100, 5, " °C", {5, 20}},
+                    [this](int value) { report(printer_.set(Control::bed, value)); });
 }
 
 // Warns when the chamber is hot enough to soften the filament in the extruder.

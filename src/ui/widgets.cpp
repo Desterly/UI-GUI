@@ -27,6 +27,41 @@ int32_t text_width(const std::string& text, const lv_font_t* font)
     }
     return width;
 }
+
+// The same, measured by LVGL, for text whose letters are one pixel closer together.
+int32_t tight_width(const std::string& text, const lv_font_t* font)
+{
+    lv_point_t size;
+    lv_text_get_size(&size, text.c_str(), font, -1, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return size.x;
+}
+
+// Leaves letters out of a name before a number, as in "Toolhead 2" or "Toolhead 2: PLA". The number has to stay, because
+// it is all that tells the toolheads apart. Other text is not changed, and LVGL ends it with dots.
+std::string shorten(const std::string& text, const lv_font_t* font, int32_t room)
+{
+    if (tight_width(text, font) <= room) return text;
+    const auto number = text.find_first_of("0123456789");
+    const auto rest = text.find_first_not_of("0123456789", number);
+    if (number == 0 || number == std::string::npos || (rest != std::string::npos && text[rest] != ':' && text[rest] != ',')) return text;
+    std::string name = text.substr(0, number);
+    // Some languages have no space before the number.
+    const bool spaced = name.back() == ' ';
+    if (spaced) name.pop_back();
+    const auto tail = (spaced ? ". " : ".") + text.substr(number);
+    // At least this much of the name stays. If that is still too wide, the text after the number is cut.
+    constexpr std::size_t shortest = 3;
+    std::string shown = name + tail;
+    while (tight_width(shown, font) > room) {
+        // A letter can have several bytes. All but the first have these two bits.
+        while (name.size() > 1 && (name.back() & 0xC0) == 0x80) name.pop_back();
+        name.pop_back();
+        if (name.size() < shortest) return rest == std::string::npos ? "T" + text.substr(number) : shown;
+        shown = name + tail;
+    }
+    return shown;
+}
+
 // What belongs to a label.
 struct LabelData {
     // LVGL writes dots into the label's own text, so the full text is kept here for comparison.
@@ -102,8 +137,7 @@ lv_obj_t* Widgets::fitting_text(lv_obj_t* parent, const std::string& value, int 
     return label;
 }
 
-// Tries one font after the other, and then moves the letters closer together. The last resort is a dot. A number at the
-// end stays, because it tells toolheads and fans apart.
+// Tries one font after the other, and then moves the letters closer together. The last resort is to leave letters out.
 std::string Widgets::fit(lv_obj_t* label) const
 {
     const auto& data = data_of(label);
@@ -114,29 +148,12 @@ std::string Widgets::fit(lv_obj_t* label) const
         if (text_width(data.text, font) <= room) break;
         if (face->pixels < data.largest->pixels) font = translator_.font(*face);
     }
+    const bool tight = text_width(data.text, font) > room;
     lv_obj_set_style_text_font(label, font, 0);
-    lv_obj_set_style_text_letter_space(label, text_width(data.text, font) > room ? -1 : 0, 0);
+    lv_obj_set_style_text_letter_space(label, tight ? -1 : 0, 0);
     // The label keeps its height, and the text stays in the middle of it.
     lv_obj_set_style_pad_top(label, (lv_font_get_line_height(largest) - lv_font_get_line_height(font)) / 2, 0);
-
-    const auto space = data.text.rfind(' ');
-    const bool numbered = space != std::string::npos && space + 1 < data.text.size() &&
-                          data.text.find_first_not_of("0123456789", space + 1) == std::string::npos;
-    // A letter can have several bytes. All but the first have these two bits.
-    const auto continues = [](char byte) { return (byte & 0xC0) == 0x80; };
-    const auto too_wide = [&](const std::string& text) {
-        const auto letters = text.size() - static_cast<std::size_t>(std::count_if(text.begin(), text.end(), continues));
-        // Each letter is one pixel closer to the next.
-        return text_width(text, font) - static_cast<int>(letters) > room;
-    };
-    if (!numbered || !too_wide(data.text)) return data.text;
-    const auto number = data.text.substr(space);
-    std::string start = data.text.substr(0, space);
-    while (start.size() > 1 && too_wide(start + "." + number)) {
-        while (start.size() > 1 && continues(start.back())) start.pop_back();
-        start.pop_back();
-    }
-    return start + "." + number;
+    return tight ? shorten(data.text, font, room) : data.text;
 }
 
 // Only for labels that were made by text().
@@ -184,6 +201,8 @@ lv_obj_t* Widgets::button(lv_obj_t* parent, const std::string& title, int left, 
     lv_obj_remove_local_style_prop(caption, LV_STYLE_TEXT_COLOR, 0);
     lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_center(caption);
+    // Fingers are not exact. The next button is further away than this.
+    if (height < 46) lv_obj_set_ext_click_area(object, y(3));
     on_click(object, std::move(action));
     return object;
 }
@@ -210,6 +229,14 @@ lv_obj_t* Widgets::tile(lv_obj_t* parent, int left, int top, int width, int heig
     lv_obj_set_style_outline_width(object, chosen ? 2 : 0, 0);
     lv_obj_set_style_outline_pad(object, -2, 0);
     on_click(object, std::move(action));
+    return object;
+}
+
+lv_obj_t* Widgets::hot_spot(lv_obj_t* parent, int left, int top, int width, int height, Click action) const
+{
+    auto* object = tile(parent, left, top, width, height, std::move(action));
+    lv_obj_set_style_bg_opa(object, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_bg_opa(object, LV_OPA_COVER, LV_STATE_PRESSED);
     return object;
 }
 

@@ -63,18 +63,17 @@ void ControlsScreen::build()
     case Tab::toolheads: build_toolheads(); break;
     case Tab::movement: build_movement(); break;
     }
-    notice(292);
+    if (tab_ == Tab::control) notice(273, 14, 184, 2);
+    else notice(292);
 }
 
 // One of four panels with a dial on the left, and its value and name next to it.
-lv_obj_t* ControlsScreen::build_cell(int index, const std::string& name, int high, Click on_click)
+lv_obj_t* ControlsScreen::build_cell(int index, const std::string& name, int high, int height, Click on_click)
 {
-    const int left = 14 + index % 2 * 192;
-    const int top = 60 + index / 2 * 115;
-    auto* cell = on_click ? make_.tile(root_, left, top, 184, 109, std::move(on_click)) : make_.panel(root_, left, top, 184, 109);
-    dials_[index] = make_.dial(cell, 8, 11, 87, 0, high);
-    values_[index] = make_.text(cell, "", 103, 6, 78, theme().title, theme().ink);
-    make_.fitting_text(cell, name, 103, 35, 78, theme().small, theme().subtle);
+    auto* cell = make_.tile(root_, 14 + index % 2 * 192, 60 + index / 2 * (height + 6), 184, height, std::move(on_click));
+    dials_[index] = make_.dial(cell, 8, (height - 87) / 2, 87, 0, high);
+    values_[index] = make_.text(cell, "", 101, 4, 80, theme().title, theme().ink);
+    make_.fitting_text(cell, name, 101, 32, 82, theme().body, theme().subtle);
     return cell;
 }
 
@@ -84,15 +83,17 @@ void ControlsScreen::build_control()
     constexpr int highest[]{120, 200, 100, 100};
     for (int index = 0; index < 4; ++index) {
         const auto control = static_cast<Control>(index);
-        cells_[index] = build_cell(index, short_names[index], highest[index], [this, control] {
+        cells_[index] = build_cell(index, short_names[index], highest[index], 96, [this, control] {
             if (control == Control::fan) ui_.open<FanScreen>();
             else if (control == Control::light) toggle_light();
-            else adjust(control);
+            else if (control == Control::bed) heat_bed();
+            else adjust_speed();
         });
-        details_[index] = make_.fitting_text(cells_[index], "", 103, 78, control == Control::light ? 78 : 58, theme().small, theme().subtle);
+        details_[index] = make_.fitting_text(cells_[index], "", 101, 68, control == Control::light ? 80 : 60, theme().small, theme().subtle);
         // The light switches at once, and the others open something.
-        if (control != Control::light) make_.text(cells_[index], LV_SYMBOL_RIGHT, 163, 78, 16, theme().small, theme().subtle);
+        if (control != Control::light) make_.text(cells_[index], LV_SYMBOL_RIGHT, 163, 68, 16, theme().small, theme().subtle);
     }
+    cool_ = make_.button(root_, "Turn off heaters", 206, 268, 184, 44, [this] { report(printer_.turn_off_heaters()); });
     // The light is only on or off, so its dial is just a frame.
     auto* frame = dials_[static_cast<int>(Control::light)];
     auto* cover = make_.panel(frame, 0, 0, 72, 72);
@@ -107,9 +108,9 @@ void ControlsScreen::build_control()
 void ControlsScreen::build_toolheads()
 {
     for (int tool = 0; tool < tool_count; ++tool) {
-        auto* cell = build_cell(tool, tool_title(tool), 320, [this, tool] { ui_.open<ToolScreen>(tool); });
-        places_[tool] = make_.text(cell, "", 103, 59, 80, theme().small, theme().ink);
-        nozzles_[tool] = make_.fitting_text(cell, "", 103, 82, 78, theme().small, theme().subtle);
+        auto* cell = build_cell(tool, tool_title(tool), 320, 109, [this, tool] { ui_.open<ToolScreen>(tool); });
+        places_[tool] = make_.fitting_text(cell, "", 101, 58, 82, theme().small, theme().ink);
+        nozzles_[tool] = make_.fitting_text(cell, "", 101, 81, 82, theme().small, theme().subtle);
     }
 }
 
@@ -136,12 +137,8 @@ void ControlsScreen::build_movement()
             ui_.rebuild();
         }, jog_step_ == steps[index]);
     }
-    make_.button(root_, "Home XY", 14, 225, 184, 58, [this] {
-        dialogs_.confirm("Home XY", "Home the horizontal axes?", "Home", [this] { report(printer_.home_axes(true)); });
-    });
-    make_.button(root_, "Home all axes", 206, 225, 184, 58, [this] {
-        dialogs_.confirm("Home all axes", "Home X, Y, and Z?", "Home", [this] { report(printer_.home_axes(false)); });
-    });
+    make_.button(root_, "Home XY", 14, 225, 184, 58, [this] { report(printer_.home_axes(true)); });
+    make_.button(root_, "Home all axes", 206, 225, 184, 58, [this] { report(printer_.home_axes(false)); });
 }
 
 // What to know before using this tab.
@@ -171,6 +168,7 @@ void ControlsScreen::update()
         // What a tap is about, if the value alone does not say it.
         make_.set(details_[0], !state_.bed_target ? "" : *state_.bed_target > 0 ? "of " + reading(state_.bed_target, "°") : "Off");
         make_.set(details_[3], !state_.light ? "" : *state_.light ? "Turn off" : "Turn on");
+        Widgets::show(cool_, state_.idle() && state_.heating());
         for (auto* cell : cells_) Widgets::enable(cell, state_.ready);
         break;
     case Tab::toolheads:
@@ -194,16 +192,10 @@ void ControlsScreen::update()
     }
 }
 
-// A keypad for the bed, and a slider for the speed.
-void ControlsScreen::adjust(Control control)
+void ControlsScreen::adjust_speed()
 {
-    const auto title = control_names[static_cast<int>(control)];
-    const auto done = [this, control](int value) { apply(control, value); };
-    if (control == Control::bed) {
-        dialogs_.number(title, {state_.bed_target.value_or(0), 0, 100, 5, " °C", {5, 20, 50}}, done);
-    } else {
-        dialogs_.slide(title, {state_.speed.value_or(100), 50, 150, 5, "%", {}, {50, 100, 120, 150}}, done);
-    }
+    dialogs_.slide(control_names[static_cast<int>(Control::speed)], {state_.speed.value_or(100), 50, 150, 5, "%", {}, {50, 100, 120, 150}},
+                   [this](int value) { apply(Control::speed, value); });
 }
 
 // Asks once before the bed moves for the first time, because it can run into a print or a tool.
@@ -352,7 +344,7 @@ void ToolScreen::build()
     nozzle_ = fact("Nozzle", 206, [this] { ui_.open<NozzleScreen>(tool_); });
     make_.button(root_, "Set temperature", 14, 223, 184, 42, [this] {
         dialogs_.number("Nozzle temperature", {state_.tools[tool_].target.value_or(0),
-                                               printer_.minimum_tool_temperature(tool_), 300, 5, " °C", {5, 20, 50}},
+                                               printer_.minimum_tool_temperature(tool_), 300, 5, " °C", {5, 20}},
                         [this](int value) { report(printer_.heat_tool(tool_, value)); });
     });
     move_ = make_.button(root_, "Attach", 206, 223, 184, 42, [this] { move(); });
@@ -376,11 +368,9 @@ void ToolScreen::move()
 {
     const auto go = [this](bool pick_up) { return [this, pick_up] { report(printer_.tool_action(tool_, pick_up)); }; };
     if (astray()) {
-        dialogs_.ask("Toolhead not in its dock", "Attach it to the carriage, or return it to its dock?", "Park", go(false), "Attach", go(true));
-    } else if (attached()) {
-        dialogs_.confirm("Park toolhead", "Return this toolhead to its dock?", "Park", go(false));
+        dialogs_.ask("Toolhead not in its dock", "Attach it to the carriage, or return it to its dock?", "Park", go(false), "Attach", go(true), false);
     } else {
-        dialogs_.confirm("Attach toolhead", "Pick up this toolhead?", "Attach", go(true));
+        go(!attached())();
     }
 }
 
@@ -411,7 +401,7 @@ NozzleScreen::NozzleScreen(Ui& ui, int tool)
 void NozzleScreen::build()
 {
     header("Nozzle settings");
-    make_.text(root_, tool_title(tool_), 14, 63, 376, theme().strong, theme().ink);
+    make_.fitting_text(root_, tool_title(tool_), 14, 63, 376, theme().strong, theme().ink);
     static constexpr double diameters[]{0.2, 0.4, 0.6, 0.8};
     static constexpr const char* sizes[]{"0.2 mm", "0.4 mm", "0.6 mm", "0.8 mm"};
     for (int index = 0; index < 4; ++index) {

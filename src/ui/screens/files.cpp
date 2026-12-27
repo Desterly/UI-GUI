@@ -277,10 +277,10 @@ void FileScreen::build()
 // Arrows to go through the plates of a package.
 void FileScreen::build_plate_selector()
 {
-    previous_ = make_.button(root_, LV_SYMBOL_LEFT, 179, 202, 54, 33, [this] { step_plate(-1); });
-    plate_ = make_.text(root_, "", 246, 211, 146, theme().small, theme().ink);
+    previous_ = make_.button(root_, LV_SYMBOL_LEFT, 179, 201, 54, 40, [this] { step_plate(-1); });
+    plate_ = make_.text(root_, "", 246, 212, 146, theme().small, theme().ink);
     Widgets::align_center(plate_);
-    following_ = make_.button(root_, LV_SYMBOL_RIGHT, 405, 202, 60, 33, [this] { step_plate(1); });
+    following_ = make_.button(root_, LV_SYMBOL_RIGHT, 405, 201, 60, 40, [this] { step_plate(1); });
 }
 
 // Files on a drive cannot be printed directly.

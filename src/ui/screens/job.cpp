@@ -3,6 +3,7 @@
 #include "ui/screens/job.hpp"
 
 #include "printer/job_file.hpp"
+#include "ui/screens/controls.hpp"
 #include "ui/screens/filament.hpp"
 #include "ui/screens/files.hpp"
 #include "ui/screens/format.hpp"
@@ -88,11 +89,11 @@ void MappingScreen::add_row(int index, int slot)
     const auto issues = draft_->issues(slot, tool);
     auto* item = make_.tile(list_, 0, index * 63, make_.entry_width(list_), 58, [this, slot] { choose_tool(slot); });
     make_.patch(item, 10, 9, 22, 22, wanted.color.value_or(theme().page));
-    make_.text(item, "Filament " + std::to_string(slot + 1) + (wanted.material.empty() ? "" : ": " + wanted.material), 42, 10, 170,
+    make_.fitting_text(item, "Filament " + std::to_string(slot + 1) + (wanted.material.empty() ? "" : ": " + wanted.material), 42, 10, 170,
                theme().body, theme().ink);
     make_.text(item, LV_SYMBOL_RIGHT, 216, 11, 20, theme().small, theme().subtle);
     if (tool >= 0) make_.patch(item, 240, 9, 22, 22, state_.filament[tool].color.value_or(theme().page));
-    make_.text(item, tool < 0 ? "Unassigned" : tool_title(tool) + ": " + filament_name(state_.filament[tool]), 272, 10, 164,
+    make_.fitting_text(item, tool < 0 ? "Unassigned" : tool_title(tool) + ": " + filament_name(state_.filament[tool]), 272, 10, 164,
                theme().body, theme().ink);
     make_.text(item, issues.empty() ? "Ready" : issues.front().text, 42, 34, 396, theme().small,
                issues.empty() ? theme().subtle : theme().caution);
@@ -166,7 +167,7 @@ void JobOptionsScreen::update()
     Widgets::enable(print_, state_.idle() && !state_.busy);
 }
 
-// Blocking issues stop here. Others are listed, and the user decides.
+// Blocking issues stop here. Others are listed, and the user decides. Without any, the print starts at once.
 void JobOptionsScreen::start()
 {
     const auto issues = draft_->issues();
@@ -180,13 +181,13 @@ void JobOptionsScreen::start()
         return;
     }
     if (issues.empty()) {
-        dialogs_.confirm("Start print", "Print " + file_name(draft_->path()) + " with these preferences?", "Print", [this] { send(); });
+        send();
         return;
     }
     std::string text;
     for (std::size_t index = 0; index < std::min<std::size_t>(issues.size(), 3); ++index) text += issues[index].text + "\n";
     if (issues.size() > 3) text += "and " + std::to_string(issues.size() - 3) + " more\n";
-    dialogs_.ask("Print anyway?", text, "Go back", [] {}, "Print", [this] { send(); });
+    dialogs_.ask("Print anyway?", text, "Go back", [] {}, "Print anyway", [this] { send(); }, false);
 }
 
 // Goes to the print page once the printer has accepted.
@@ -207,18 +208,24 @@ void PrintScreen::build()
     status_.build(ui_, root_, 300, 9);
     time_ = make_.fitting_text(root_, "", 172, 36, 218, theme().large, theme().ink);
     headline_ = make_.text(root_, "", 172, 40, 218, theme().title, theme().ink);
-    details_ = make_.text(root_, "", 172, 82, 158, theme().small, theme().subtle);
+    details_ = make_.text(root_, "", 172, 81, 158, theme().body, theme().subtle);
     layer_ = make_.text(root_, "", 172, 105, 158, theme().strong, theme().ink);
     thumbnail_.build(make_, root_, 336, 78, 54, 54);
     thumbnail_.show(make_, preview_.plate(1));
     notice(139, 172);
-    constexpr int lefts[]{14, 150, 268};
+    constexpr int lefts[]{14, 157, 262};
+    constexpr int widths[]{141, 103, 130};
     constexpr int highest[]{320, 120, 80};
+    // The same as on the start page.
+    const Click actions[]{[this] {
+        if (const int tool = shown_tool(state_); tool >= 0) ui_.open<ToolScreen>(tool);
+    }, [this] { heat_bed(); }, [this] { ui_.open<FanScreen>(); }};
     for (int index = 0; index < 3; ++index) {
         auto& gauge = gauges_[index];
-        gauge.dial = make_.dial(root_, lefts[index], 168, 56, 0, highest[index]);
-        gauge.value = make_.text(root_, "", lefts[index] + 63, 169, 62, theme().title, theme().ink);
-        gauge.name = make_.fitting_text(root_, "", lefts[index] + 63, 201, 72, theme().small, theme().subtle);
+        auto* area = make_.hot_spot(root_, lefts[index], 165, widths[index], 62, actions[index]);
+        gauge.dial = make_.dial(area, 0, 3, 56, 0, highest[index]);
+        gauge.value = make_.text(area, "", 62, 3, widths[index] - 62, theme().title, theme().ink);
+        gauge.name = make_.fitting_text(area, "", 62, 34, widths[index] - 62, theme().body, theme().subtle);
     }
     // Only what makes sense for this job: one, two or three buttons.
     stop_ = skip_ = nullptr;

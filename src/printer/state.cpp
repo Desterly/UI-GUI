@@ -37,6 +37,13 @@ bool PrinterState::has_new_tag(int tool) const
     return spoolman.can_link() && spoolman.connected == true && slot.spool == 0 && !slot.tag.empty();
 }
 
+// A heater without a target only cools down.
+bool PrinterState::heating() const
+{
+    return bed_target.value_or(0) > 0 ||
+           std::any_of(tools.begin(), tools.end(), [](const ToolState& tool) { return tool.target.value_or(0) > 0; });
+}
+
 // Compares with the name that Klipper gives.
 bool PrinterState::is_active_tool(int tool) const
 {

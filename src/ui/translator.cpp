@@ -32,8 +32,6 @@ constexpr Alias aliases[]{
     {"Checking toolheads", "checking_toolheads"},
     {"Cleaning nozzle", "cleaning_nozzle"},
     {"Attach", "take"},
-    {"Attach toolhead", "take_extruder"},
-    {"Park toolhead", "replace_extruder"},
     {"Park", "replace_extruder"},
     {"Device name", "device_name"},
     {"Empty", "not_filament"},

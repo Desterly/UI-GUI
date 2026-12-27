@@ -80,6 +80,10 @@ protected:
     bool shows_printer_messages() const override { return false; }
 
 private:
+    void build_name();
+    void build_password();
+    void build_details();
+    void name_done();
     void join();
 
     Kind kind_;

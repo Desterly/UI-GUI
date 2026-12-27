@@ -61,7 +61,7 @@ void Alerts::show(const DeviceMessage& alert)
     lv_obj_set_style_border_color(card, lv_color_hex(theme().line), 0);
     const auto title = known.title.empty() ? "Printer message" : known.title;
     make_.text(card, title, 15, 13, 374, theme().strong, theme().ink, 2);
-    make_.button(card, LV_SYMBOL_CLOSE, 398, 10, 40, 36, [this] { dismiss(); });
+    lv_obj_set_ext_click_area(make_.button(card, LV_SYMBOL_CLOSE, 398, 10, 40, 36, [this] { dismiss(); }), make_.y(8));
     const int width = known.help.empty() ? 418 : 296;
     code_ = make_.text(card, "Error code: " + alert.full_number(), 15, 60, width, theme().small, theme().caution);
     const bool print_paused = alert.from_monitoring() && state.active();

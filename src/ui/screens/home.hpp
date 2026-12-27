@@ -29,7 +29,7 @@ private:
         lv_obj_t* value = nullptr;
         lv_obj_t* name = nullptr;
     };
-    void build_gauge(int index, int high);
+    void build_gauge(int index, int high, Click action);
     void build_filament(int index);
     void set_gauge(int index, const std::string& name, std::optional<int> value, std::optional<int> target);
     void update_slot(int index);

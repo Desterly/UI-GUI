@@ -134,6 +134,8 @@ public:
     bool heat_tool(int tool, int temperature);
     // The lowest target heat_tool accepts now. A nozzle in use by a job must stay hot.
     int minimum_tool_temperature(int tool) const;
+    // The bed and all nozzles. Not during a print.
+    bool turn_off_heaters();
     // Picks a toolhead up, or parks it.
     bool tool_action(int tool, bool attach);
     // Pushes a bit of filament out, or pulls it back.

@@ -44,6 +44,8 @@ public:
                      bool chosen) const;
     // A panel that can be tapped, for lists and cards. `chosen` outlines it.
     lv_obj_t* tile(lv_obj_t* parent, int left, int top, int width, int height, Click on_click, bool chosen = false) const;
+    // A place on the page that can be tapped. It only shows while a finger is on it.
+    lv_obj_t* hot_spot(lv_obj_t* parent, int left, int top, int width, int height, Click on_click) const;
     // A small patch in the color of a filament. Its outline shows it on any background.
     lv_obj_t* patch(lv_obj_t* parent, int left, int top, int width, int height, uint32_t color) const;
     // Colors a button for something that cannot be taken back.

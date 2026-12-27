@@ -2,6 +2,7 @@
 
 #include "ui/screens/home.hpp"
 
+#include "ui/screens/controls.hpp"
 #include "ui/screens/device.hpp"
 #include "ui/screens/filament.hpp"
 #include "ui/screens/files.hpp"
@@ -11,6 +12,7 @@
 #include "ui/ui.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace {
 // There is something to see on the print page.
@@ -37,7 +39,10 @@ void HomeScreen::build()
     Widgets::align_center(messages_);
     // The highest temperatures that the printer can reach, and a little more.
     constexpr int highest[]{120, 320, 80};
-    for (int index = 0; index < 3; ++index) build_gauge(index, highest[index]);
+    // Each one leads to what changes its temperature. For the chamber, that is the fans.
+    const Click actions[]{[this] { heat_bed(); }, [this] { ui_.open<ToolScreen>(std::max(shown_tool(state_), 0)); },
+                          [this] { ui_.open<FanScreen>(); }};
+    for (int index = 0; index < 3; ++index) build_gauge(index, highest[index], actions[index]);
     for (int index = 0; index < tool_count; ++index) build_filament(index);
     action_ = make_.button(root_, "Choose a file", 14, 250, 376, 58, [this] {
         if (broken()) report(printer_.restart_klipper());
@@ -46,15 +51,15 @@ void HomeScreen::build()
     }, true);
 }
 
-void HomeScreen::build_gauge(int index, int high)
+void HomeScreen::build_gauge(int index, int high, Click action)
 {
     auto& gauge = gauges_[index];
-    const int left = 14 + 128 * index;
-    gauge.dial = make_.dial(root_, left, 47, 116, 0, high);
+    auto* area = make_.hot_spot(root_, 14 + 128 * index, 47, 120, 141, std::move(action));
+    gauge.dial = make_.dial(area, 2, 0, 116, 0, high);
     gauge.value = make_.fitting_text(gauge.dial, "", 0, 0, 78, theme().large, theme().ink);
     Widgets::align_center(gauge.value);
     lv_obj_center(gauge.value);
-    gauge.name = make_.fitting_text(root_, "", left, 165, 116, theme().small, theme().subtle);
+    gauge.name = make_.fitting_text(area, "", 0, 117, 120, theme().body, theme().subtle);
     Widgets::align_center(gauge.name);
 }
 

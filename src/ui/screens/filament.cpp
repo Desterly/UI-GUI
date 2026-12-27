@@ -69,13 +69,15 @@ void FilamentCards::build(Ui& ui, lv_obj_t* parent, int top, int height)
         });
         view.swatch = make.patch(card, 8, 8, 20, height - 16, theme().track);
         // Four lines, spread over the height of the card.
+        // The lower cards have less room.
+        const auto& face = height < 90 ? theme().small : theme().body;
         const auto line = [height](int number) { return 4 + (height - 8) * number / 4; };
-        make.fitting_text(card, tool_title(tool), 38, line(0), 90, theme().small, theme().subtle);
-        view.temperature = make.text(card, "", width - 56, line(0), 48, theme().small, theme().subtle);
+        make.fitting_text(card, tool_title(tool), 38, line(0), width - 102, face, theme().subtle);
+        view.temperature = make.text(card, "", width - 58, line(0), 50, face, theme().subtle);
         Widgets::align_right(view.temperature);
         view.material = make.text(card, "", 38, line(1) - 1, width - 44, theme().strong, theme().ink);
-        view.vendor = make.text(card, "", 38, line(2) + 1, width - 44, theme().small, theme().subtle);
-        view.detail = make.text(card, "", 38, line(3), width - 44, theme().small, theme().subtle);
+        view.vendor = make.text(card, "", 38, line(2) + 1, width - 44, face, theme().subtle);
+        view.detail = make.text(card, "", 38, line(3), width - 44, face, theme().subtle);
     }
 }
 
@@ -159,7 +161,7 @@ void ProfileScreen::build()
     field("Brand", none(profile_.vendor) ? "--" : profile_.vendor, 14, [this] { choose_vendor(); });
     field("Type", profile_.material, 168, [this] { choose_material(); });
     field("Variant", plain ? "Standard" : profile_.subtype, 322, [this] { choose_subtype(); });
-    make_.text(root_, tool_title(tool_), 17, 125, 150, theme().small, theme().subtle);
+    make_.fitting_text(root_, tool_title(tool_), 17, 125, 150, theme().small, theme().subtle);
     for (int index = 0; index < static_cast<int>(std::size(palette)); ++index) {
         const uint32_t color = palette[index];
         const bool chosen = profile_.color == color;
@@ -301,7 +303,7 @@ void FeederScreen::build()
             chosen_[tool] = !chosen_[tool];
             ui_.rebuild();
         }, chosen_[tool]);
-        make_.text(item, tool_title(tool), 12, 10, 170, theme().body, theme().ink);
+        make_.fitting_text(item, tool_title(tool), 12, 10, 170, theme().body, theme().ink);
         details_[tool] = make_.text(item, "", 12, 35, 200, theme().small, theme().subtle);
         if (chosen_[tool]) make_.text(item, LV_SYMBOL_OK, 192, 11, 24, theme().body, theme().accent);
     }
@@ -363,7 +365,7 @@ void FeedingScreen::build()
     int row = 0;
     steps_ = {};
     for (const int tool : state_.feeding.tools) {
-        make_.text(root_, tool_title(tool), 14, 97 + row * 23, 130, theme().body, theme().subtle);
+        make_.fitting_text(root_, tool_title(tool), 14, 97 + row * 23, 130, theme().body, theme().subtle);
         steps_[row] = make_.text(root_, "", 150, 97 + row * 23, 316, theme().body, theme().ink);
         ++row;
     }
@@ -491,7 +493,7 @@ void ManualLoadScreen::build()
 {
     header("Load by hand");
     for (int tool = 0; tool < tool_count; ++tool) {
-        tools_[tool] = make_.option(root_, tool_title(tool), 14 + 115 * tool, 56, 107, 38, [this, tool] {
+        tools_[tool] = make_.option(root_, tool_title(tool), 14 + 115 * tool, 56, 107, 46, [this, tool] {
             tool_ = tool;
             ui_.rebuild();
         }, tool_ == tool);
@@ -548,13 +550,13 @@ void FeederServiceScreen::build()
     header("Filament feeder");
     for (int tool = 0; tool < tool_count; ++tool) {
         auto* card = make_.panel(root_, 14, 56 + tool * 53, 376, 48);
-        make_.text(card, tool_title(tool), 10, 3, 120, theme().strong, theme().ink);
+        make_.fitting_text(card, tool_title(tool), 10, 3, 120, theme().strong, theme().ink);
         status_[tool] = make_.text(card, "", 10, 26, 122, theme().small, theme().subtle);
-        automatic_[tool] = make_.button(card, "", 136, 5, 134, 38, [this, tool] {
+        automatic_[tool] = make_.button(card, "", 136, 3, 134, 42, [this, tool] {
             const auto on = state_.feeders[tool].automatic;
             report(on && printer_.auto_loading(tool, !*on));
         });
-        release_[tool] = make_.button(card, "Release", 276, 5, 94, 38, [this, tool] {
+        release_[tool] = make_.button(card, "Release", 276, 3, 94, 42, [this, tool] {
             dialogs_.confirm("Release the feeder?", "Its drive returns to the neutral position. Use this when support asks for it.", "Release",
                              [this, tool] { report(printer_.release_feeder(tool)); });
         });

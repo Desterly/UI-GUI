@@ -37,6 +37,7 @@ public:
     virtual bool keep_awake() const { return false; }
 
     // Actions that several pages offer. They ask first when it matters.
+    void heat_bed();
     void resume_print();
     void stop_print();
     void toggle_light();

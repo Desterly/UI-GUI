@@ -196,11 +196,11 @@ IdentityScreen::IdentityScreen(Ui& ui) : Screen(ui) { printer_.query(Query::mach
 void IdentityScreen::build()
 {
     header("Device name");
-    name_ = make_.entry(root_, "Printer name", 14, 59, 306, 43, 32);
-    make_.keyboard(root_, 110, 160, {name_}, [this] { rename(); });
-    make_.button(root_, "Save", 328, 59, 138, 43,
+    name_ = make_.entry(root_, "Printer name", 14, 56, 306, 43, 32);
+    make_.keyboard(root_, 122, 192, {name_}, [this] { rename(); });
+    make_.button(root_, "Save", 328, 56, 138, 43,
                  [this] { rename(); }, true);
-    notice(280);
+    notice(103);
     filled_ = false;
 }
 

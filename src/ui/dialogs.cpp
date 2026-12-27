@@ -63,7 +63,7 @@ void Dialogs::confirm(const std::string& title, const std::string& message, cons
 
 // Two buttons side by side. The dialog closes before the action runs, so that the action can open another one.
 void Dialogs::ask(const std::string& title, const std::string& message, const std::string& no_label, Click no,
-                  const std::string& yes_label, Click yes)
+                  const std::string& yes_label, Click yes, bool recommended)
 {
     auto* dialog = card(title, 50, 220);
     if (!dialog) return;
@@ -75,7 +75,7 @@ void Dialogs::ask(const std::string& title, const std::string& message, const st
     make_.button(dialog, yes_label, 219, 164, 199, 43, [this, yes = std::move(yes)] {
         close();
         yes();
-    }, true);
+    }, recommended);
 }
 
 // Colors the confirming button red, which is the last one on the panel.
@@ -114,11 +114,14 @@ void Dialogs::number(const std::string& title, Range range, std::function<void(i
         Widgets::enable(accept, valid);
     };
     show();
+    // The rows of steps share the height of the panel.
+    const int rows = std::max(1, static_cast<int>(range.steps.size()));
+    const int pitch = 114 / rows;
     int row = 0;
     for (const int step : range.steps) {
         for (const int sign : {-1, 1}) {
             const int delta = sign * step;
-            make_.button(dialog, (delta > 0 ? "+" : "") + std::to_string(delta), sign < 0 ? 14 : 113, 116 + row * 38, 93, 33,
+            make_.button(dialog, (delta > 0 ? "+" : "") + std::to_string(delta), sign < 0 ? 14 : 113, 114 + row * pitch, 93, pitch - 6,
                          [entry, show, delta, range] {
                 *entry = {std::clamp(entry->value + delta, range.low, range.high)};
                 show();
@@ -130,7 +133,7 @@ void Dialogs::number(const std::string& title, Range range, std::function<void(i
     for (int key = 0; key < 11; ++key) {
         const int digit = (key + 1) % 10;
         const bool wide = key == 9;
-        make_.button(dialog, keys[key], 219 + (key == 10 ? 2 : key % 3) * 67, 50 + key / 3 * 46, wide ? 132 : 65, 41,
+        auto* button = make_.button(dialog, keys[key], 219 + (key == 10 ? 2 : key % 3) * 67, 48 + key / 3 * 46, wide ? 132 : 65, 44,
                      [entry, show, key, digit] {
             if (key == 10) entry->value /= 10;
             else if (!entry->typing) entry->value = digit;
@@ -138,6 +141,8 @@ void Dialogs::number(const std::string& title, Range range, std::function<void(i
             entry->typing = true;
             show();
         });
+        // The keys are close together.
+        lv_obj_set_ext_click_area(button, make_.y(1));
     }
     make_.button(dialog, "Cancel", 14, 236, 192, 43, [this] { close(); });
 }
@@ -168,7 +173,7 @@ void Dialogs::slide(const std::string& title, Range range, std::function<void(in
     for (int index = 0; index < count; ++index) {
         const int preset = range.presets[index];
         const int width = (404 - 8 * (count - 1)) / count;
-        make_.button(dialog, std::to_string(preset) + range.unit, 14 + index * (width + 8), 133, width, 36,
+        make_.button(dialog, std::to_string(preset) + range.unit, 14 + index * (width + 8), 131, width, 44,
                      [jump, preset] { jump(preset); });
     }
     make_.button(dialog, "Cancel", 14, 184, 193, 43, [this] { close(); });
@@ -178,12 +183,12 @@ void Dialogs::slide(const std::string& title, Range range, std::function<void(in
     }, true);
 }
 
-// Marks the current choice. Long lists scroll.
+// Marks the current choice. There is room for all four toolheads, and longer lists scroll.
 void Dialogs::choose(const std::string& title, std::vector<Choice> choices)
 {
-    auto* dialog = card(title, 20, 280);
+    auto* dialog = card(title, 14, 292);
     if (!dialog) return;
-    auto* list = make_.scroll(dialog, 52, 170, 14, 408);
+    auto* list = make_.scroll(dialog, 50, 182, 14, 408);
     const int width = make_.entry_width(list);
     int index = 0;
     for (auto& choice : choices) {
@@ -192,9 +197,9 @@ void Dialogs::choose(const std::string& title, std::vector<Choice> choices)
             pick();
         });
         if (choice.color) make_.patch(item, 10, 9, 23, 23, *choice.color);
-        make_.text(item, choice.title, choice.color ? 44 : 12, 11, choice.color ? 316 : 348, theme().body,
+        make_.fitting_text(item, choice.title, choice.color ? 44 : 12, 11, choice.color ? 316 : 348, theme().body,
                    choice.selected ? theme().accent : theme().ink);
         if (choice.selected) make_.text(item, LV_SYMBOL_OK, 370, 12, 24, theme().small, theme().accent);
     }
-    make_.button(dialog, "Cancel", 14, 228, 404, 40, [this] { close(); });
+    make_.button(dialog, "Cancel", 14, 240, 404, 43, [this] { close(); });
 }

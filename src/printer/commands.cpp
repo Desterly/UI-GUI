@@ -466,6 +466,14 @@ bool Moonraker::heat_tool(int tool, int temperature)
     return command("printer.control.extruder_temp", json::object("temp", target, "index", tool, "map", 0));
 }
 
+// The targets come back as 0 with the next status.
+bool Moonraker::turn_off_heaters()
+{
+    refusal_.clear();
+    if (!state_.idle()) return refuse();
+    return script("TURN_OFF_HEATERS", Lane::setting, "Turning the heaters off...", "Heaters are off");
+}
+
 // Picks up a toolhead, or puts it back into its dock.
 bool Moonraker::tool_action(int tool, bool attach)
 {
