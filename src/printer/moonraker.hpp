@@ -152,6 +152,9 @@ public:
     // Gives a spool of Spoolman to a toolhead, and links the tag there to it. 0 takes the spool away and unlinks the
     // tag. The result is a message, once the printer and Spoolman have both confirmed it.
     bool assign_spool(int tool, int id);
+    // Reads the tag at these toolheads again. If it belongs to a spool, SpoolLink sets that spool. Nothing changes if there
+    // is no tag, so a spool that was chosen by hand stays.
+    bool read_tags(const std::vector<int>& tools);
     // Counts the use of filament for this spool. For printers without a spool for each toolhead.
     bool activate_spool(int id);
     // Loads or unloads these tools, one after another.
@@ -227,6 +230,20 @@ private:
         Clock::time_point ask_at;
         bool tag_linked = false;
     };
+    // What the tag reader says about one toolhead.
+    struct TagReader {
+        bool busy = false;
+        // The printer's clock when the last result came in. Older firmware does not have it.
+        double result_at = 0;
+        // The reader has worked since the last request.
+        bool started = false;
+        bool finished = false;
+        // Until when the reader has to answer, and after that, until when the spool has to be set.
+        Clock::time_point deadline;
+        Clock::time_point ask_at;
+        // What was known about spools when the reader finished.
+        unsigned generation = 0;
+    };
     // G-code steps that run one after another. A failed or cancelled sequence skips to its cleanup.
     struct Sequence {
         enum class Kind { bed, vibration, motor, offset, load, unload } kind;
@@ -284,6 +301,9 @@ private:
     void read_spools(json_object* list, const std::string& error);
     void refresh_spools();
     void check_link(Clock::time_point now);
+    void update_tag_reader(int tool, json_object* detector);
+    void check_tags(Clock::time_point now);
+    void report_tags();
     void notification(const std::string& method, json_object* payload);
     void update_messages(json_object* list);
     void access_requested(json_object* request);
@@ -309,6 +329,9 @@ private:
     std::map<unsigned, PendingRead> reads_;
     std::optional<Sequence> sequence_;
     std::optional<PendingLink> link_;
+    std::array<TagReader, tool_count> tag_readers_;
+    // The toolheads of the last request to read tags.
+    std::vector<int> tag_request_;
     // The list of files is out of date.
     bool refresh_files_ = false;
     Clock::time_point check_storage_at_ = Clock::time_point::max();

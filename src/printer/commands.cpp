@@ -19,6 +19,8 @@ constexpr int minimum_printing_temperature = 170;
 constexpr int maximum_nozzle_temperature = 300;
 // SpoolLink tries a slow Spoolman server several times.
 constexpr std::chrono::seconds link_timeout{20};
+// Four toolheads are read one after another.
+constexpr std::chrono::seconds tag_timeout{20};
 
 // Whether this is the index of a toolhead.
 bool valid_tool(int tool) { return tool >= 0 && tool < tool_count; }
@@ -524,6 +526,34 @@ bool Moonraker::assign_spool(int tool, int id)
         say(error);
     }))) return false;
     link_ = link;
+    return true;
+}
+
+// The command returns before the tags are read. The result comes with the status.
+bool Moonraker::read_tags(const std::vector<int>& tools)
+{
+    refusal_.clear();
+    if (tools.empty() || !std::all_of(tools.begin(), tools.end(), valid_tool) || !state_.spoolman.can_link()) return refuse();
+    if (state_.active() && !state_.paused()) return refuse("Pause the print to read tags");
+    if (!state_.can_handle_filament()) return refuse();
+    const auto reading = [](const FilamentState& slot) { return slot.tag_read == TagRead::reading; };
+    if (link_ || std::any_of(state_.filament.begin(), state_.filament.end(), reading)) return refuse("The last change is not finished yet");
+    std::string code;
+    for (const int tool : tools) code += (code.empty() ? "" : "\n") + ("FILAMENT_DT_UPDATE CHANNEL=" + std::to_string(tool));
+    if (!command("printer.gcode.script", json::object("script", code), Lane::setting, tools.size() > 1 ? "Reading tags..." : "Reading tag...",
+                 Reply([this](json_object*, const std::string& error) {
+        if (error.empty()) return;
+        for (const int tool : tag_request_) state_.filament[tool].tag_read = TagRead::none;
+        tag_request_.clear();
+        say(error);
+    }))) return false;
+    for (const int tool : tools) {
+        state_.filament[tool].tag_read = TagRead::reading;
+        auto& reader = tag_readers_[tool];
+        reader.started = reader.finished = false;
+        reader.deadline = Clock::now() + tag_timeout;
+    }
+    tag_request_ = tools;
     return true;
 }
 

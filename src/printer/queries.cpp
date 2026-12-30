@@ -39,6 +39,9 @@ std::vector<std::string> strings(json_object* value)
     return result;
 }
 
+// How long SpoolLink gets to find the spool of a tag.
+constexpr auto spool_timeout = 8s;
+
 // The module number for files and storage in the printer's messages.
 constexpr int storage_module = 531;
 
@@ -366,6 +369,82 @@ void Moonraker::check_link(Clock::time_point now)
         link_->ask_at = now + 1s;
         query(Query::spool, std::to_string(link_->id));
     }
+}
+
+// A new time, or the end of the reader's work, says that there is a result.
+void Moonraker::update_tag_reader(int tool, json_object* detector)
+{
+    if (!detector) return;
+    auto& reader = tag_readers_[tool];
+    const bool was_busy = reader.busy;
+    if (auto* states = get(detector, "state")) reader.busy = json::integer(json::at(states, tool)).value_or(0) != 0;
+    const auto at = json::number(get(json::at(get(detector, "info"), tool), "CARD_EVENT_TIME")).value_or(reader.result_at);
+    const bool new_result = at != reader.result_at;
+    reader.result_at = at;
+    if (state_.filament[tool].tag_read != TagRead::reading || reader.finished) return;
+    reader.started = reader.started || reader.busy;
+    if (reader.busy || (!new_result && !(reader.started && was_busy))) return;
+    reader.finished = true;
+    reader.deadline = Clock::now() + spool_timeout;
+    reader.ask_at = {};
+    reader.generation = state_.spoolman.generation;
+}
+
+// After the reader, SpoolLink looks for the spool. It does not say so when there is none, so this waits a little.
+void Moonraker::check_tags(Clock::time_point now)
+{
+    if (tag_request_.empty()) return;
+    bool waiting = false;
+    for (const int tool : tag_request_) {
+        auto& slot = state_.filament[tool];
+        auto& reader = tag_readers_[tool];
+        if (slot.tag_read != TagRead::reading) continue;
+        if (!reader.finished) {
+            if (now >= reader.deadline) slot.tag_read = TagRead::no_answer;
+        } else if (slot.tag.empty()) {
+            slot.tag_read = TagRead::no_tag;
+        } else {
+            const auto* spool = slot.spool > 0 ? state_.spoolman.find(slot.spool) : nullptr;
+            // Only news counts, because the tag may have moved to another spool.
+            const bool fresh = state_.spoolman.generation != reader.generation;
+            if (fresh && spool && std::find(spool->tags.begin(), spool->tags.end(), slot.tag) != spool->tags.end()) {
+                slot.tag_read = TagRead::matched;
+            } else if (now >= reader.deadline) {
+                slot.tag_read = TagRead::unknown;
+            } else if (slot.spool > 0 && now >= reader.ask_at) {
+                reader.ask_at = now + 1s;
+                query(Query::spool, std::to_string(slot.spool));
+            }
+        }
+        waiting = waiting || slot.tag_read == TagRead::reading;
+    }
+    if (!waiting) report_tags();
+}
+
+// One toolhead gets a full answer. For several, only what the user should look at is named.
+void Moonraker::report_tags()
+{
+    const auto tools = std::move(tag_request_);
+    tag_request_.clear();
+    std::string unknown;
+    int matched = 0, silent = 0;
+    for (const int tool : tools) {
+        const auto result = state_.filament[tool].tag_read;
+        matched += result == TagRead::matched;
+        silent += result == TagRead::no_answer;
+        if (result == TagRead::unknown) unknown += (unknown.empty() ? "" : ", ") + std::to_string(tool + 1);
+    }
+    if (tools.size() > 1) {
+        if (!unknown.empty()) say("New tag on toolhead " + unknown);
+        else if (matched) say(matched == 1 ? "1 tag matched" : std::to_string(matched) + " tags matched");
+        else say(silent ? "The tag reader did not answer" : "No tags found");
+        return;
+    }
+    const auto& slot = state_.filament[tools.front()];
+    if (matched) say("Tag matched to spool #" + std::to_string(slot.spool));
+    else if (silent) say("The tag reader did not answer");
+    else if (unknown.empty()) say("No tag found. Nothing was changed.");
+    else say("New tag. Choose a spool to link it.");
 }
 
 // Reports to the printer's message list when the storage is full, and clears that again when there is space. Other

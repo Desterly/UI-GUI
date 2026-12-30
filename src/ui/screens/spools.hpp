@@ -68,6 +68,8 @@ private:
     // Only spools of the material at the toolhead. There may be none, or it may not be known.
     bool matches_ = true;
     bool has_matches_ = false;
+    // Waits for the tag reader. A match closes the page.
+    bool reading_ = false;
     int page_ = 0;
     int pages_ = 1;
     // What the list shows now.

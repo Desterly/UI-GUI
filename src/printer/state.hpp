@@ -34,6 +34,18 @@ enum class MachineState {
     motor_calibration = 14
 };
 
+// How the last request to read the tag at a toolhead went.
+enum class TagRead {
+    none,
+    reading,
+    // The spool of this tag is set on the toolhead.
+    matched,
+    // The tag belongs to no spool.
+    unknown,
+    no_tag,
+    no_answer
+};
+
 // What is loaded in a toolhead, and what the printer was told about it.
 struct FilamentState {
     std::string material;
@@ -52,6 +64,7 @@ struct FilamentState {
     int spool = 0;
     // The number of the RFID tag at this toolhead, in capital hexadecimal digits. Empty without one.
     std::string tag;
+    TagRead tag_read = TagRead::none;
 };
 
 // One toolhead: its nozzle, heater and place.

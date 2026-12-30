@@ -72,7 +72,11 @@ void SpoolmanScreen::build()
         make_.button(root_, "Try again", 91, 215, 220, 56, [this] { printer_.query(Query::spoolman); }, true);
         return;
     }
-    make_.button(root_, LV_SYMBOL_REFRESH, 220, 10, 52, 38, [this] { printer_.query(Query::spoolman); });
+    // The tags are read again, and the weights as well.
+    make_.button(root_, LV_SYMBOL_REFRESH, 220, 10, 52, 38, [this] {
+        printer_.query(Query::spoolman);
+        report(printer_.read_tags({0, 1, 2, 3}));
+    });
     make_.button(root_, "All spools", 280, 10, 110, 38, [this] { ui_.open<SpoolsScreen>(); });
     for (int tool = 0; tool < tool_count; ++tool) {
         auto& view = cards_[tool];
@@ -131,13 +135,19 @@ void SpoolsScreen::build()
                             new_tag ? theme().caution : theme().subtle));
     }
     const auto refresh = [this] { printer_.query(Query::spools); };
+    // The list is loaded again as well, because the spool may just have been added.
+    const auto read = [this] {
+        printer_.query(Query::spools);
+        reading_ = printer_.read_tags({tool_});
+        report(reading_);
+    };
     has_matches_ = tool_ >= 0 && !matching_spools(state_.spoolman.spools, state_.filament[tool_].material, {}).empty();
     if (has_matches_) {
         make_.option(root_, "Best matches", 14, 57, 128, 40, [this] { show_matches(true); }, matches_);
         make_.option(root_, "All", 150, 57, 112, 40, [this] { show_matches(false); }, !matches_);
-        make_.button(root_, "Refresh", 270, 57, 120, 40, refresh);
+        make_.button(root_, "Read tag", 270, 57, 120, 40, read);
     } else if (tool_ >= 0) {
-        make_.button(root_, "Refresh", 14, 57, 184, 40, refresh);
+        make_.button(root_, "Read tag", 14, 57, 184, 40, read);
         // For filament that is not in Spoolman.
         make_.button(root_, "Enter by hand", 206, 57, 184, 40, [this] { ui_.open<ProfileScreen>(tool_); });
     } else {
@@ -159,6 +169,14 @@ void SpoolsScreen::update()
 {
     // Building the page again would close an open question.
     if (dialogs_.is_open()) return;
+    if (reading_ && state_.filament[tool_].tag_read != TagRead::reading) {
+        reading_ = false;
+        // The spool is found, so there is nothing left to choose.
+        if (state_.filament[tool_].tag_read == TagRead::matched) {
+            ui_.back();
+            return;
+        }
+    }
     const auto& spoolman = state_.spoolman;
     auto version = std::to_string(spoolman.generation) + "|" + std::to_string(spoolman.active) + (spoolman.pending ? "p" : "") +
                    (spoolman.connected == false ? "u" : "");
@@ -311,8 +329,9 @@ void SpoolScreen::build()
     }
     notice(241);
     if (tool_ >= 0) {
-        make_.button(root_, id > 0 ? "Change spool" : "Choose spool", 14, 262, 184, 48, [this] { ui_.open<SpoolsScreen>(tool_); }, true);
-        auto* remove = make_.button(root_, "Remove spool", 206, 262, 184, 48, [this] {
+        make_.button(root_, id > 0 ? "Change spool" : "Choose spool", 14, 262, 120, 48, [this] { ui_.open<SpoolsScreen>(tool_); }, true);
+        make_.button(root_, "Read tag", 142, 262, 120, 48, [this] { report(printer_.read_tags({tool_})); });
+        auto* remove = make_.button(root_, "Remove spool", 270, 262, 120, 48, [this] {
             const bool tagged = !state_.filament[tool_].tag.empty();
             dialogs_.confirm("Remove this spool?", "Its use is not counted anymore on " + tool_title(tool_) + "." +
                              (tagged ? " The tag is also unlinked in Spoolman, so the printer will not recognize it." : ""),

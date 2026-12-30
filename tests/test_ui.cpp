@@ -1881,6 +1881,31 @@ TEST(a_toolhead_with_a_spool)
     CHECK(f.shows("No spool") && f.shows("Choose spool") && f.disabled("Remove spool"));
 }
 
+TEST(tags_can_be_read_from_the_pages)
+{
+    SpoolFixture f;
+    f.ui->open<SpoolmanScreen>();
+    f.settle();
+    f.tap(LV_SYMBOL_REFRESH);
+    f.settle();
+    CHECK_EQUAL(f.mock.scripts().back(), "FILAMENT_DT_UPDATE CHANNEL=0\nFILAMENT_DT_UPDATE CHANNEL=1\nFILAMENT_DT_UPDATE CHANNEL=2\nFILAMENT_DT_UPDATE CHANNEL=3");
+    CHECK(f.shows("Reading tags..."));
+    f.status(R"({"filament_detect": {"info": [{"CARD_EVENT_TIME": 1}, {"CARD_EVENT_TIME": 1}, {"CARD_EVENT_TIME": 1}, {"CARD_EVENT_TIME": 1}]}})");
+    f.settle();
+    CHECK(f.shows("No tags found"));
+    // A match leaves the choice of a spool.
+    f.ui->open<SpoolsScreen>(0);
+    f.settle();
+    f.tap("Read tag");
+    f.settle();
+    CHECK_EQUAL(f.mock.scripts().back(), "FILAMENT_DT_UPDATE CHANNEL=0");
+    f.mock.answer("server.spoolman.proxy", R"({"id": 12, "extra": {"card_uids": "\"0102\""}, "filament": {"name": "Matte Teal", "material": "PLA"}})");
+    f.status(R"({"filament_detect": {"info": [{"CARD_UID": [1, 2], "CARD_EVENT_TIME": 2}, {}, {}, {}]}})");
+    f.settle(2);
+    CHECK(f.ui->is_open<SpoolmanScreen>());
+    CHECK(f.shows("Tag matched to spool #12"));
+}
+
 TEST(spoolman_without_a_spool_for_each_toolhead)
 {
     SpoolFixture f(false);

@@ -867,6 +867,56 @@ TEST(a_new_tag_is_linked_to_a_spool)
     CHECK_EQUAL(std::lround(*f.state.spoolman.find(5)->grams), 640);
 }
 
+TEST(a_tag_is_read_again)
+{
+    SpoolFixture f;
+    f.status(R"({"print_task_config": {"filament_spool_id": [0, 9, 0, 0]}, "filament_detect": {"state": [0, 0, 0, 0], "info": [{}, {}, {}, {}]}})");
+    const auto read = [&f](const std::vector<int>& tools) {
+        CHECK(f.printer.read_tags(tools));
+        CHECK(!f.printer.read_tags(tools));
+        f.settle();
+        f.status(R"({"filament_detect": {"state": [1, 1, 1, 1]}})");
+        CHECK(f.state.filament[1].tag_read == TagRead::reading);
+    };
+    // Without a tag the spool stays.
+    read({1});
+    CHECK_EQUAL(f.mock.scripts().back(), "FILAMENT_DT_UPDATE CHANNEL=1");
+    f.status(R"({"filament_detect": {"state": [0, 0, 0, 0], "info": [{}, {"CARD_UID": 0, "CARD_EVENT_TIME": 10.5}, {}, {}]}})");
+    CHECK(f.until([&] { return f.state.message == "No tag found. Nothing was changed."; }));
+    CHECK_EQUAL(f.state.filament[1].spool, 9);
+    // SpoolLink sets the spool of the tag a moment later.
+    f.spool("04A200FF");
+    read({1});
+    f.status(R"({"filament_detect": {"state": [0, 0, 0, 0], "info": [{}, {"CARD_UID": [4, 162, 0, 255], "CARD_EVENT_TIME": 20.5}, {}, {}]}})");
+    f.settle();
+    f.status(R"({"print_task_config": {"filament_spool_id": [0, 5, 0, 0]}})");
+    CHECK(f.until([&] { return f.state.message == "Tag matched to spool #5"; }));
+    CHECK(f.state.filament[1].tag_read == TagRead::matched);
+    // All at once. The time of the result is enough if the work itself was too short to be seen.
+    CHECK(f.printer.read_tags({0, 1, 2, 3}));
+    f.settle();
+    f.status(R"({"filament_detect": {"info": [{"CARD_EVENT_TIME": 30}, {"CARD_UID": [4, 162, 0, 255], "CARD_EVENT_TIME": 31}, {"CARD_EVENT_TIME": 32}, {"CARD_EVENT_TIME": 33}]}})");
+    CHECK(f.until([&] { return f.state.message == "1 tag matched"; }));
+    // Not during a print.
+    f.printing();
+    CHECK(!f.printer.read_tags({1}));
+    CHECK_EQUAL(f.printer.refusal(), "Pause the print to read tags");
+}
+
+TEST(a_tag_without_a_spool_is_reported)
+{
+    SpoolFixture f;
+    CHECK(f.printer.read_tags({2}));
+    f.settle();
+    f.status(R"({"filament_detect": {"state": [0, 0, 0, 0], "info": [{}, {}, {"CARD_UID": [1, 2, 3, 4], "CARD_EVENT_TIME": 5}, {}]}})");
+    CHECK(f.until([&] { return f.state.message == "New tag. Choose a spool to link it."; }, 12));
+    // A command that fails is not waited for.
+    f.mock.refuse_once(script, "Unknown command");
+    CHECK(f.printer.read_tags({2}));
+    f.settle();
+    CHECK(f.state.message == "Unknown command" && f.state.filament[2].tag_read == TagRead::none);
+}
+
 TEST(a_spool_is_removed_or_refused)
 {
     SpoolFixture f;

@@ -98,6 +98,8 @@ void Moonraker::klipper_stopped()
     commands_.clear();
     sequence_.reset();
     link_.reset();
+    for (auto& slot : state_.filament) slot.tag_read = TagRead::none;
+    tag_request_.clear();
 }
 
 // Clears everything that belonged to the connection, and plans the next attempt.
@@ -169,7 +171,7 @@ void Moonraker::subscribe()
                               "filament_color", "filament_color_rgba", "filament_color_multi", "filament_exist",
                               "auto_replenish_filament", "replenish_ignore_color", "end_led_turn_off",
                               "filament_entangle_detect", "filament_entangle_sen"});
-    add("filament_detect", {"info"});
+    add("filament_detect", {"info", "state"});
     add_all("auto_screws_tilt_adjust");
     add_all("extruder_offset_calibration");
     add_all("filament_feed left");
@@ -218,6 +220,7 @@ void Moonraker::poll()
     }
     expire(now);
     check_link(now);
+    check_tags(now);
     if (refresh_files_ && query(Query::files)) refresh_files_ = false;
     if (state_.ready && now >= check_storage_at_) {
         query(Query::storage);

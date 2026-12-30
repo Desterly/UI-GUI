@@ -211,7 +211,8 @@ void Moonraker::update_motion(json_object* status)
 void Moonraker::update_tools(json_object* status)
 {
     auto* task = get(status, "print_task_config");
-    auto* tags = get(get(status, "filament_detect"), "info");
+    auto* detector = get(status, "filament_detect");
+    auto* tags = get(detector, "info");
     bool new_spool = false;
     for (int index = 0; index < tool_count; ++index) {
         const auto number = std::to_string(index);
@@ -246,6 +247,7 @@ void Moonraker::update_tools(json_object* status)
         const int spool = state_.filament[index].spool;
         update_filament(state_.filament[index], task, index);
         if (tags) state_.filament[index].tag = tag_number(get(json::at(tags, index), "CARD_UID"));
+        update_tag_reader(index, detector);
         new_spool = new_spool || state_.filament[index].spool != spool;
     }
     if (new_spool) refresh_spools();
