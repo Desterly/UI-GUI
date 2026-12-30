@@ -34,42 +34,53 @@ Anything related to Snapmaker accounts and proprietary calibrations.
 
 ## Requirements
 
-- A Snapmaker U1. The main target is [paxx12's extended firmware](https://github.com/paxx12/SnapmakerU1-Extended-Firmware).
+- A Snapmaker U1. The GUI has only been tested on [paxx12's extended firmware](https://github.com/paxx12/SnapmakerU1-Extended-Firmware).
 
-The GUI is one file with its libraries built in. It uses what the firmware already provides: Moonraker, `wpa_supplicant` for Wi-Fi, and Python 3 for thumbnails. Guide pictures, most translations, and the fonts for languages that do not use the Latin alphabet are read from the printer and are not part of this repository.
+The GUI is only one file, containing all needed libraries to operate.  Screens execute default printer functions by means of: Moonraker, `wpa_supplicant` for Wi-Fi, and Python 3 for thumbnails. Guide pictures, most translations, and the fonts for languages that do not use the Latin alphabet are read from the printer firmware and are not part of this repository.
 
 ## Building
 
-A linux distribution (or WSL) is required to build.
-The build downloads LVGL, json-c and Paho MQTT C, so an internet connection is required.
+A Linux distribution (or WSL) is required to build.
+The build downloads all needed components: LVGL, json-c and Paho MQTT C.
 
-### With Docker
-This needs Docker with BuildKit and no other tools. On an x86-64 computer it cross-compiles.
+### Build With Docker
+Docker with BuildKit is required. Cross-compilation is handled by the docker image.
 
 ```sh
 docker build --platform linux/arm64 --output type=local,dest=dist-arm64 .
 ```
-
-The result is `dist-arm64/u1-gui`.
-
 ### Without Docker
 
-On Debian or Ubuntu, with CMake 3.22 or newer:
+Install the needed packages first. The following are for Debian and Ubuntu. CMake 3.22 or newer is required:
 
 ```sh
-sudo apt install build-essential cmake ninja-build g++-aarch64-linux-gnu
+sudo apt update
+sudo apt install build-essential cmake ninja-build ca-certificates g++-aarch64-linux-gnu python3
+```
 
+| Package | Used for |
+| --- | --- |
+| `build-essential`, `cmake`, `ninja-build` | Every build |
+| `ca-certificates` | Downloading the libraries |
+| `g++-aarch64-linux-gnu` | Building the appropriate ARM binary |
+| `python3` | Running the tests |
+
+Compile the GUI (ARM format):
+
+```sh
 cmake -S . -B build-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-linux-gnu.cmake -DU1_GUI_STATIC=ON
 cmake --build build-arm64 --target u1-gui
-aarch64-linux-gnu-strip build-arm64/u1-gui
+mkdir -p dist-arm64
+aarch64-linux-gnu-strip build-arm64/u1-gui -o dist-arm64/u1-gui
 ```
 
-The result is `build-arm64/u1-gui`.
+### Output
+Both Docker and local builds the compiled gui will be in `dist-arm64/u1-gui`
 
 ### Previewing on a computer
 
-Screens can be visualized without a printer. This saves them as 480 × 320 PPM images, filled with sample data:
+Screens can be visualized without a printer. This saves them as 480 × 320 PPM images, filled with sample data. This is currently only built outside of Docker.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -79,7 +90,7 @@ build/u1-gui --preview build/preview
 
 ### Running the tests
 
-The tests run the real program code against a simulated printer:
+The tests run against a simulated printer. They need the same packages, and take a few minutes:
 
 ```sh
 cmake -S . -B build-tests -G Ninja -DCMAKE_BUILD_TYPE=Debug -DU1_GUI_TESTS=ON
@@ -87,19 +98,21 @@ cmake --build build-tests
 ctest --test-dir build-tests --output-on-failure
 ```
 
-## Trying it on the printer
+## Trying it out
 
-These steps put the program in the place of the stock interface until the next restart, without changing any firmware files. To make it a permanent choice, [build it into paxx12's firmware](packaging/paxx12/README.md). 
+The steps below will temporarily enable the GUI until the next printer restart.  No actual changes are made to the firmware. To make it a permanent, build it directly into the paxx12 firmware by following [build it into paxx12's firmware](packaging/paxx12/README.md). 
 
-The printer's `lmd` service starts the screen, and starts it again when it closes. Leave `lmd` running: it also runs the camera and the flow calculator, and flow calibration fails without it.
+### Background
+The printer's `lmd` service starts the screen, and restarts it again when it closes. Leave `lmd` running as it controls other critical functions.
 
+### Installation
 1. Make sure that nothing is printing, then copy the GUI to the printer. If an earlier copy is running, go back to the stock interface first (step 3).
 
    ```sh
    ssh root@PRINTER_IP 'cat > /tmp/u1-gui && chmod +x /tmp/u1-gui' < dist-arm64/u1-gui
    ```
 
-2. Log in with `ssh root@PRINTER_IP`. Mount this in place of the stock GUI, then kill the current process. `lmd` will restart the GUI:
+2. Log in with `ssh root@PRINTER_IP`. Mount this in place of the stock GUI, then kill the current process. `lmd` will auto restart the GUI:
 
    ```sh
    mount -o ro --bind /tmp/u1-gui /usr/bin/gui
