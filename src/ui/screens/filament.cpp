@@ -120,7 +120,7 @@ void FilamentScreen::build()
     notice(217);
     spoolman_ = state_.spoolman.available;
     const int width = spoolman_ ? 120 : 184;
-    make_.button(root_, "Load", 14, 240, width, 68, [this] { ui_.open<FeederScreen>(false); }, true);
+    make_.button(root_, "Load", 14, 240, width, 68, [this] { ui_.open<FeederScreen>(false); });
     make_.button(root_, "Unload", 22 + width, 240, width, 68, [this] { ui_.open<FeederScreen>(true); });
     if (!spoolman_) return;
     make_.button(root_, "Spoolman", 270, 240, 120, 68, [this] {
@@ -177,7 +177,7 @@ void ProfileScreen::build()
     make_.button(root_, "Other color", 67, 265, 180, 43, [this] {
         ui_.open<ColorScreen>(profile_.color, [this](uint32_t color) { profile_.color = color; });
     });
-    make_.button(root_, "Save", 264, 265, 202, 43, [this] { save(); }, true);
+    make_.button(root_, "Save", 264, 265, 202, 43, [this] { save(); });
 }
 
 // Each material has other variants, so the variant starts over.
@@ -279,7 +279,7 @@ void ColorScreen::build()
     make_.button(root_, "Use this color", 264, 265, 202, 43, [this] {
         apply_(color_);
         ui_.back();
-    }, true);
+    });
     show();
 }
 
@@ -313,7 +313,7 @@ void FeederScreen::build()
             ui_.open<ManualLoadScreen>(tools.empty() ? 0 : tools.front());
         });
     }
-    start_ = make_.button(root_, unload_ ? "Unload" : "Load", 245, 236, 221, 45, [this] { start(); }, true);
+    start_ = make_.button(root_, unload_ ? "Unload" : "Load", 245, 236, 221, 45, [this] { start(); });
     notice(291);
 }
 
@@ -372,7 +372,7 @@ void FeedingScreen::build()
     picture_ = ui_.picture(root_, "gif/pull_filament.gif", 262, 95, 204, 96);
     advice_ = make_.text(root_, "", 14, 195, 452, theme().body, theme().caution, 3);
     stop_ = make_.button(root_, "Stop", 14, 263, 221, 43, [this] { report(printer_.cancel_feeder()); });
-    primary_ = make_.button(root_, "", 245, 263, 221, 43, [this] { primary_action(); }, true);
+    primary_ = make_.button(root_, "", 245, 263, 221, 43, [this] { primary_action(); });
 }
 
 // What the user should do now, or what went wrong.
@@ -501,7 +501,7 @@ void ManualLoadScreen::build()
     title_ = make_.text(root_, "", 14, 110, 410, theme().title, theme().ink);
     text_ = make_.text(root_, "", 14, 148, 452, theme().body, theme().subtle, 3);
     secondary_ = make_.button(root_, "", 14, 218, 221, 43, [this] { run(stage().secondary_action); });
-    primary_ = make_.button(root_, "", 245, 218, 221, 43, [this] { run(stage().primary_action); }, true);
+    primary_ = make_.button(root_, "", 245, 218, 221, 43, [this] { run(stage().primary_action); });
     notice(274, 14, 452, 2);
 }
 

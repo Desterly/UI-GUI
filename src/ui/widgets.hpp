@@ -36,10 +36,11 @@ public:
     // changes it.
     lv_obj_t* fitting_text(lv_obj_t* parent, const std::string& value, int left, int top, int width, const Face& face,
                            uint32_t color) const;
-    // A button with a text or a symbol. `primary` is for the main action of a page.
+    // A button with a text or a symbol. All of them look alike, because one that is filled with a color looks as if
+    // it was switched on.
     lv_obj_t* button(lv_obj_t* parent, const std::string& title, int left, int top, int width, int height,
-                     Click on_click, bool primary = false) const;
-    // A button that is one of several options. The chosen one has a frame instead of the fill of a main button.
+                     Click on_click) const;
+    // A button that is one of several options. The chosen one has a frame in the accent color.
     lv_obj_t* option(lv_obj_t* parent, const std::string& title, int left, int top, int width, int height, Click on_click,
                      bool chosen) const;
     // A panel that can be tapped, for lists and cards. `chosen` outlines it.

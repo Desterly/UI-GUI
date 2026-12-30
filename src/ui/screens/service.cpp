@@ -69,7 +69,7 @@ void CareGuideScreen::build()
                 report(false);
             }
         });
-    }, true);
+    });
 }
 
 // Back goes one step back.

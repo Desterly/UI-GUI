@@ -17,7 +17,7 @@ void JobFilamentScreen::build()
     header("Edit filament");
     cards_.build(ui_, root_, 57, 84);
     notice(238, 14, 452, 2);
-    make_.button(root_, "Next", 322, 268, 144, 43, [this] { next(); }, true);
+    make_.button(root_, "Next", 322, 268, 144, 43, [this] { next(); });
 }
 
 // Points out filament that still needs a name.
@@ -50,7 +50,7 @@ void MappingScreen::build()
         if (ui_.is_open<JobFilamentScreen>()) ui_.back();
         else ui_.open<JobFilamentScreen>(draft_);
     });
-    make_.button(root_, "Next", 322, 260, 144, 43, [this] { ui_.open<JobOptionsScreen>(draft_); }, true);
+    make_.button(root_, "Next", 322, 260, 144, 43, [this] { ui_.open<JobOptionsScreen>(draft_); });
     shown_.clear();
 }
 
@@ -157,7 +157,7 @@ void JobOptionsScreen::build()
         }
     }
     notice(262, 14, 298, 2);
-    print_ = make_.button(root_, "Print", 322, 258, 144, 45, [this] { start(); }, true);
+    print_ = make_.button(root_, "Print", 322, 258, 144, 45, [this] { start(); });
 }
 
 // Only an idle printer can start.
@@ -187,7 +187,7 @@ void JobOptionsScreen::start()
     std::string text;
     for (std::size_t index = 0; index < std::min<std::size_t>(issues.size(), 3); ++index) text += issues[index].text + "\n";
     if (issues.size() > 3) text += "and " + std::to_string(issues.size() - 3) + " more\n";
-    dialogs_.ask("Print anyway?", text, "Go back", [] {}, "Print anyway", [this] { send(); }, false);
+    dialogs_.ask("Print anyway?", text, "Go back", [] {}, "Print anyway", [this] { send(); });
 }
 
 // Goes to the print page once the printer has accepted.
@@ -232,7 +232,7 @@ void PrintScreen::build()
     built_for_ = mode();
     const bool active = built_for_ == Mode::active;
     const int width = active ? 138 : built_for_ == Mode::none ? 376 : 184;
-    primary_ = make_.button(root_, "", 14, 240, width, 68, [this] { primary_action(); }, true);
+    primary_ = make_.button(root_, "", 14, 240, width, 68, [this] { primary_action(); });
     if (built_for_ == Mode::none) return;
     stop_ = make_.button(root_, "", 22 + width, 240, active ? 90 : 184, 68, [this] { stop_action(); });
     if (active) skip_ = make_.button(root_, "Skip objects", 258, 240, 132, 68, [this] { ui_.open<ObjectsScreen>(); });
@@ -408,7 +408,7 @@ void ObjectsScreen::build()
     Widgets::set_background(map_, theme().card);
     list_ = make_.scroll(root_, 57, map_size, 232, 234);
     notice(282, 14, 280);
-    skip_ = make_.button(root_, "Skip", 322, 273, 144, 39, [this] { skip(); }, true);
+    skip_ = make_.button(root_, "Skip", 322, 273, 144, 39, [this] { skip(); });
     filled_ = false;
 }
 

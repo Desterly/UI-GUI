@@ -240,7 +240,7 @@ void JoinNetworkScreen::build_name()
     for (uint32_t index = 0; index < std::size(hidden_modes); ++index) {
         if (hidden_modes[index] == network_.security) lv_dropdown_set_selected(security_, index);
     }
-    make_.button(root_, "Next", 376, 56, 90, 43, [this] { name_done(); }, true);
+    make_.button(root_, "Next", 376, 56, 90, 43, [this] { name_done(); });
     notice(103);
     make_.keyboard(root_, 122, 192, {ssid_}, [this] { name_done(); });
 }
@@ -256,7 +256,7 @@ void JoinNetworkScreen::build_password()
         lv_textarea_set_password_mode(password_, hide);
         make_.set_caption(reveal, hide ? LV_SYMBOL_EYE_OPEN : LV_SYMBOL_EYE_CLOSE);
     });
-    make_.button(root_, "Join", 346, 56, 120, 43, [this] { join(); }, true);
+    make_.button(root_, "Join", 346, 56, 120, 43, [this] { join(); });
     notice(103);
     make_.keyboard(root_, 122, 192, {password_}, [this] { join(); });
 }
@@ -269,7 +269,7 @@ void JoinNetworkScreen::build_details()
     make_.text(root_, network_.ssid, 14, 57, 432, theme().title, theme().ink);
     make_.text(root_, security_label(network_.security), 14, 88, 440, theme().small, theme().subtle);
     if (network_.security != WifiSecurity::unsupported) {
-        make_.button(root_, saved ? "Reconnect" : "Join", 344, 111, 122, 44, [this] { join(); }, true);
+        make_.button(root_, saved ? "Reconnect" : "Join", 344, 111, 122, 44, [this] { join(); });
     }
     if (saved) {
         make_.button(root_, "Forget network", 14, 111, 215, 44, [this] {

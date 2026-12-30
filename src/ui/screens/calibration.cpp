@@ -60,7 +60,7 @@ void CalibrationScreen::build()
     });
     make_.row(list, index++, "Manual leveling", [this] { ui_.open<ScrewsScreen>(); });
     notice(266, 14, 220, 2);
-    start_ = make_.button(root_, "Start", 246, 261, 144, 48, [this] { start(); }, true);
+    start_ = make_.button(root_, "Start", 246, 261, 144, 48, [this] { start(); });
 }
 
 // Shows how each one ended. The offset calibration keeps no result here.
@@ -134,7 +134,7 @@ void CalibrationRunScreen::build()
     primary_ = make_.button(root_, "", 244, 252, 222, 56, [this] {
         if (ended()) ui_.back();
         else retry();
-    }, true);
+    });
 }
 
 // Marks them as skipped, which also ends the run.

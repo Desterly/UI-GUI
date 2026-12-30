@@ -26,10 +26,9 @@ public:
     // `yes_label` names what happens, so that the answers cannot be mixed up.
     void confirm(const std::string& title, const std::string& message, const std::string& yes_label, Click yes,
                  const std::string& no_label = "Cancel");
-    // A question whose answers both do something. The second one is highlighted, unless it is not what most people should
-    // choose without thinking.
+    // A question whose answers both do something.
     void ask(const std::string& title, const std::string& message, const std::string& no_label, Click no,
-             const std::string& yes_label, Click yes, bool recommended = true);
+             const std::string& yes_label, Click yes);
     // Like confirm(), for something that cannot be taken back.
     void warn(const std::string& title, const std::string& message, const std::string& yes_label, Click yes,
               const std::string& no_label = "Cancel");

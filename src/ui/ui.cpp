@@ -116,7 +116,7 @@ void Ui::update_prompts()
                           (request.app.empty() ? "" : "\n" + request.app);
         prompted_for_ = wanted();
         dialogs_.ask("Connection request", text, "Refuse", [this] { printer_.answer_access(false); },
-                     "Allow", [this] { printer_.answer_access(true); }, false);
+                     "Allow", [this] { printer_.answer_access(true); });
         prompt_ = Prompt::access;
     } else if (state_.idle() && state_.recovery == true && !recovery_offered_) {
         recovery_offered_ = true;

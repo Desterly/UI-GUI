@@ -271,7 +271,7 @@ void FileScreen::build()
     notice(238);
     if (draft_->on_usb()) make_.button(root_, "Copy to printer", 14, 259, 162, 47, [this] { copy_to_local(); });
     else make_.button(root_, "Delete", 14, 259, 142, 47, [this] { remove(); });
-    next_ = make_.button(root_, "Next", 322, 259, 144, 47, [this] { next(); }, true);
+    next_ = make_.button(root_, "Next", 322, 259, 144, 47, [this] { next(); });
 }
 
 // Arrows to go through the plates of a package.

@@ -185,17 +185,16 @@ void Widgets::set_switch(lv_obj_t* label, std::optional<bool> on) const
 
 // A panel with a centered label. Colors for the pressed and disabled states are set here too.
 lv_obj_t* Widgets::button(lv_obj_t* parent, const std::string& title, int left, int top, int width, int height,
-                          Click action, bool primary) const
+                          Click action) const
 {
     auto* object = panel(parent, left, top, width, height);
-    set_background(object, primary ? theme().accent : theme().button);
-    lv_obj_set_style_bg_color(object, lv_color_hex(primary ? theme().accent_pressed : theme().button_pressed), LV_STATE_PRESSED);
+    set_background(object, theme().button);
+    lv_obj_set_style_bg_color(object, lv_color_hex(theme().button_pressed), LV_STATE_PRESSED);
     lv_obj_set_style_bg_color(object, lv_color_hex(theme().button), LV_STATE_DISABLED);
     lv_obj_set_style_border_color(object, lv_color_hex(theme().button_line), 0);
     lv_obj_set_style_border_color(object, lv_color_hex(theme().button_line_disabled), LV_STATE_DISABLED);
-    lv_obj_set_style_border_width(object, primary ? 0 : 1, 0);
-    lv_obj_set_style_border_width(object, 1, LV_STATE_DISABLED);
-    lv_obj_set_style_text_color(object, lv_color_hex(primary ? theme().on_accent : theme().ink), 0);
+    lv_obj_set_style_border_width(object, 1, 0);
+    lv_obj_set_style_text_color(object, lv_color_hex(theme().ink), 0);
     lv_obj_set_style_text_color(object, lv_color_hex(theme().disabled), LV_STATE_DISABLED);
     auto* caption = fitting_text(object, title, 4, 0, width - 8, theme().strong, theme().ink);
     // Take the color from the button, so that the caption dims with it.

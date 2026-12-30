@@ -61,7 +61,7 @@ void MessageScreen::build()
         if (printer_.clear_message(message_)) ui_.back();
         else report(false);
     });
-    if (auto fix = remedy(ui_, message_)) make_.button(root_, "Troubleshoot", 322, 261, 144, 48, std::move(fix), true);
+    if (auto fix = remedy(ui_, message_)) make_.button(root_, "Troubleshoot", 322, 261, 144, 48, std::move(fix));
 }
 
 // Goes by the part of the printer that reported the problem.
@@ -199,7 +199,7 @@ void IdentityScreen::build()
     name_ = make_.entry(root_, "Printer name", 14, 56, 306, 43, 32);
     make_.keyboard(root_, 122, 192, {name_}, [this] { rename(); });
     make_.button(root_, "Save", 328, 56, 138, 43,
-                 [this] { rename(); }, true);
+                 [this] { rename(); });
     notice(103);
     filled_ = false;
 }
@@ -232,7 +232,7 @@ void FirmwareScreen::build()
             install_requested_ = printer_.install_update_file(path);
             return install_requested_;
         });
-    }, true);
+    });
 }
 
 // Also right after the request, before the first report arrives.

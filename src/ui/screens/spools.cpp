@@ -69,7 +69,7 @@ void SpoolmanScreen::build()
         auto* detail = make_.text(root_, "Check that the Spoolman server is on and connected to the network.", 34, 146, 336,
                                   theme().body, theme().subtle, 2);
         for (auto* label : {title, detail}) Widgets::align_center(label);
-        make_.button(root_, "Try again", 91, 215, 220, 56, [this] { printer_.query(Query::spoolman); }, true);
+        make_.button(root_, "Try again", 91, 215, 220, 56, [this] { printer_.query(Query::spoolman); });
         return;
     }
     // The tags are read again, and the weights as well.
@@ -329,7 +329,8 @@ void SpoolScreen::build()
     }
     notice(241);
     if (tool_ >= 0) {
-        make_.button(root_, id > 0 ? "Change spool" : "Choose spool", 14, 262, 120, 48, [this] { ui_.open<SpoolsScreen>(tool_); }, true);
+        make_.button(root_, id > 0 ? "Change spool" : "Choose spool", 14, 262, 120, 48,
+                     [this] { ui_.open<SpoolsScreen>(tool_); });
         make_.button(root_, "Read tag", 142, 262, 120, 48, [this] { report(printer_.read_tags({tool_})); });
         auto* remove = make_.button(root_, "Remove spool", 270, 262, 120, 48, [this] {
             const bool tagged = !state_.filament[tool_].tag.empty();
@@ -340,7 +341,7 @@ void SpoolScreen::build()
         Widgets::enable(remove, id > 0);
     } else if (!state_.spoolman.can_link()) {
         auto* use = make_.button(root_, state_.spoolman.active == id_ ? "In use" : "Use this spool", 14, 262, 376, 48,
-                                 [this] { report(printer_.activate_spool(id_)); }, true);
+                                 [this] { report(printer_.activate_spool(id_)); });
         Widgets::enable(use, state_.spoolman.active != id_);
     }
 }

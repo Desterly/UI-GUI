@@ -77,14 +77,14 @@ void Alerts::show(const DeviceMessage& alert)
     }
     auto fix = remedy(ui_, alert);
     if (!fix) {
-        make_.button(card, "Got it", 14, 239, 420, 41, [this] { dismiss(); }, true);
+        make_.button(card, "Got it", 14, 239, 420, 41, [this] { dismiss(); });
         return;
     }
     make_.button(card, "Got it", 14, 239, 203, 41, [this] { dismiss(); });
     make_.button(card, "Troubleshoot", 227, 239, 207, 41, [this, fix = std::move(fix)] {
         dismiss();
         fix();
-    }, true);
+    });
 }
 
 // Makes the label as tall as its text and lets the area around it scroll.
@@ -105,7 +105,7 @@ void Alerts::add_text(lv_obj_t* card, const std::string& text, int width, int he
 void Alerts::add_print_actions(lv_obj_t* card)
 {
     make_.button(card, "Stop print", 14, 239, 143, 41, [this] { stop(); });
-    resume_ = make_.button(card, "Resolved, Resume Printing", 167, 239, 267, 41, [this] { resume(); }, true);
+    resume_ = make_.button(card, "Resolved, Resume Printing", 167, 239, 267, 41, [this] { resume(); });
 }
 
 // Asks first when the chamber is very warm.

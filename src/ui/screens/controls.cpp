@@ -306,7 +306,7 @@ void CoverGuideScreen::build()
     make_.button(root_, "Open top cover", 245, 263, 221, 43, [this] {
         ui_.settings().save_cover_introduced(true);
         ui_.restart_at<FanScreen>(true);
-    }, true);
+    });
 }
 
 // Closes when the cover is gone.
@@ -368,7 +368,8 @@ void ToolScreen::move()
 {
     const auto go = [this](bool pick_up) { return [this, pick_up] { report(printer_.tool_action(tool_, pick_up)); }; };
     if (astray()) {
-        dialogs_.ask("Toolhead not in its dock", "Attach it to the carriage, or return it to its dock?", "Park", go(false), "Attach", go(true), false);
+        dialogs_.ask("Toolhead not in its dock", "Attach it to the carriage, or return it to its dock?", "Park", go(false),
+                     "Attach", go(true));
     } else {
         go(!attached())();
     }
@@ -422,5 +423,5 @@ void NozzleScreen::build()
     make_.button(root_, "Save", 206, 252, 184, 56, [this] {
         dialogs_.confirm("Save nozzle settings", "Apply the selected diameter and nozzle type?", "Save",
                          [this] { report(printer_.set_nozzle(tool_, diameter_, high_flow_)); });
-    }, true);
+    });
 }

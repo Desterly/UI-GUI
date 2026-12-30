@@ -28,7 +28,7 @@ void TimelapseScreen::build()
     list_ = make_.scroll(root_, 57, 195);
     notice(264, 14, 120, 2);
     remove_ = make_.button(root_, "Delete", 140, 261, 100, 48, [this] { remove_chosen(); });
-    export_ = make_.button(root_, "Export to USB", 248, 261, 142, 48, [this] { export_chosen(); }, true);
+    export_ = make_.button(root_, "Export to USB", 248, 261, 142, 48, [this] { export_chosen(); });
     fill();
 }
 

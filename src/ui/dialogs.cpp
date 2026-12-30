@@ -51,7 +51,7 @@ void Dialogs::inform(const std::string& title, const std::string& message)
     auto* dialog = card(title, 40, 240);
     if (!dialog) return;
     make_.text(dialog, message, 15, 54, 398, theme().body, theme().subtle, 6);
-    make_.button(dialog, "Got it", 14, 184, 404, 43, [this] { close(); }, true);
+    make_.button(dialog, "Got it", 14, 184, 404, 43, [this] { close(); });
 }
 
 // Declining does nothing.
@@ -63,7 +63,7 @@ void Dialogs::confirm(const std::string& title, const std::string& message, cons
 
 // Two buttons side by side. The dialog closes before the action runs, so that the action can open another one.
 void Dialogs::ask(const std::string& title, const std::string& message, const std::string& no_label, Click no,
-                  const std::string& yes_label, Click yes, bool recommended)
+                  const std::string& yes_label, Click yes)
 {
     auto* dialog = card(title, 50, 220);
     if (!dialog) return;
@@ -75,7 +75,7 @@ void Dialogs::ask(const std::string& title, const std::string& message, const st
     make_.button(dialog, yes_label, 219, 164, 199, 43, [this, yes = std::move(yes)] {
         close();
         yes();
-    }, recommended);
+    });
 }
 
 // Colors the confirming button red, which is the last one on the panel.
@@ -106,7 +106,7 @@ void Dialogs::number(const std::string& title, Range range, std::function<void(i
     auto* accept = make_.button(dialog, "Apply", 219, 236, 199, 43, [this, entry, apply = std::move(apply)] {
         close();
         apply(entry->value);
-    }, true);
+    });
     const auto show = [this, entry, readout, limit, accept, range] {
         make_.set(readout, std::to_string(entry->value) + range.unit);
         const bool valid = entry->value >= range.low && entry->value <= range.high;
@@ -180,7 +180,7 @@ void Dialogs::slide(const std::string& title, Range range, std::function<void(in
     make_.button(dialog, "Apply", 219, 184, 199, 43, [this, value, apply = std::move(apply)] {
         close();
         apply(*value);
-    }, true);
+    });
 }
 
 // Marks the current choice. There is room for all four toolheads, and longer lists scroll.

@@ -28,7 +28,7 @@ struct Theme {
     // Outlines of dials and dialogs, and the empty part of dials and bars.
     uint32_t line;
     uint32_t track;
-    // Buttons that are not the main one.
+    // Buttons.
     uint32_t button;
     uint32_t button_pressed;
     uint32_t button_line;
@@ -39,10 +39,9 @@ struct Theme {
     uint32_t subtle;
     uint32_t disabled;
 
-    // The main button and the hand of a dial. `on_accent` is for text on it. A page is easiest to read when only one
-    // thing on it is filled with this color.
+    // What is on, chosen or measured: check marks, the frame around a choice, and the hand of a dial. Never the fill of
+    // a button, which would look as if it was switched on. `on_accent` is for text on it.
     uint32_t accent;
-    uint32_t accent_pressed;
     uint32_t on_accent;
     // Behind the chosen one of several options, and behind the open page in the menu. Both are also marked with a line
     // in the accent color, so that they do not look like something to press.

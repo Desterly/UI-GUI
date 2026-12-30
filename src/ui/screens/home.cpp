@@ -48,7 +48,7 @@ void HomeScreen::build()
         if (broken()) report(printer_.restart_klipper());
         else if (has_job(state_)) ui_.open<PrintScreen>();
         else ui_.restart_at<FilesScreen>();
-    }, true);
+    });
 }
 
 void HomeScreen::build_gauge(int index, int high, Click action)

@@ -563,12 +563,11 @@ TEST(disabled_buttons_look_disabled)
     CHECK(f.disabled("Next"));
     auto* caption = f.find("Next");
     CHECK(lv_color_eq(lv_obj_get_style_text_color(caption, LV_PART_MAIN), lv_color_hex(theme().disabled)));
-    CHECK(!lv_color_eq(lv_obj_get_style_bg_color(lv_obj_get_parent(caption), LV_PART_MAIN), lv_color_hex(theme().accent)));
     f.screenshot("file-disabled");
     f.mock.reply(R"({"slicer": "Orca", "filament_used_mm": [1]})");
     f.settle();
     CHECK(!f.disabled("Next"));
-    CHECK(lv_color_eq(lv_obj_get_style_text_color(caption, LV_PART_MAIN), lv_color_hex(theme().on_accent)));
+    CHECK(lv_color_eq(lv_obj_get_style_text_color(caption, LV_PART_MAIN), lv_color_hex(theme().ink)));
 }
 
 TEST(large_thumbnails_are_drawn)
@@ -1588,7 +1587,7 @@ Theme other_theme()
     uint32_t color = 0x102030;
     for (auto* role : {&other.page, &other.menu, &other.card, &other.card_pressed, &other.line, &other.track, &other.button,
                        &other.button_pressed, &other.button_line, &other.button_line_disabled, &other.ink, &other.subtle, &other.disabled,
-                       &other.accent, &other.accent_pressed, &other.on_accent, &other.danger, &other.danger_pressed, &other.on_danger,
+                       &other.accent, &other.on_accent, &other.danger, &other.danger_pressed, &other.on_danger,
                        &other.good, &other.caution, &other.bad, &other.target}) {
         *role = color += 0x040302;
     }
@@ -2010,6 +2009,27 @@ TEST(every_screen_can_be_opened_and_left)
 {
     Fixture f;
     visit_every_screen(f);
+}
+
+// A button that is filled with the accent color looks as if it was switched on, so only what is chosen may have it.
+TEST(buttons_do_not_look_switched_on)
+{
+    Fixture f;
+    f.status(R"({"print_stats": {"state": "printing", "filename": "a.gcode"},
+                 "machine_state_manager": {"main_state": 1}})");
+    f.ui->dialogs().confirm("Question", "Text", "Yes", [] {});
+    f.settle();
+    for (const char* name : {"Yes", "Cancel"}) {
+        auto* button = lv_obj_get_parent(f.find(name));
+        CHECK(lv_color_eq(lv_obj_get_style_bg_color(button, LV_PART_MAIN), lv_color_hex(theme().button)));
+    }
+    f.ui->dialogs().close();
+    f.ui->open<PrintScreen>();
+    f.settle();
+    for (const char* name : {"Pause", "Stop", "Skip objects"}) {
+        auto* button = lv_obj_get_parent(f.find(name));
+        CHECK(lv_color_eq(lv_obj_get_style_bg_color(button, LV_PART_MAIN), lv_color_hex(theme().button)));
+    }
 }
 
 // The preview can only open pages that still work the way it expects, and says so if one does not.
