@@ -1,6 +1,7 @@
 // Tests of the pages. They open real pages on a display that only exists in memory, tap their buttons by name, and
 // look at what is shown and what is sent.
 
+#include "app/gallery.hpp"
 #include "check.hpp"
 #include "device/storage.hpp"
 #include "fake_root.hpp"
@@ -23,6 +24,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <set>
 #include <unistd.h>
 
 namespace {
@@ -2007,6 +2010,25 @@ TEST(every_screen_can_be_opened_and_left)
 {
     Fixture f;
     visit_every_screen(f);
+}
+
+// The preview can only open pages that still work the way it expects, and says so if one does not.
+TEST(the_preview_shows_every_screen)
+{
+    namespace fs = std::filesystem;
+    const auto directory = fs::temp_directory_path() / ("u1-gui-gallery-" + std::to_string(getpid()));
+    CHECK_EQUAL(app::write_gallery(directory), 0);
+    std::set<std::string> pictures;
+    std::size_t count = 0;
+    for (const auto& file : fs::directory_iterator(directory)) {
+        std::ifstream stream(file.path(), std::ios::binary);
+        pictures.emplace(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+        ++count;
+    }
+    fs::remove_all(directory);
+    CHECK(count > 90);
+    // A page that did not open would look like another one.
+    CHECK_EQUAL(pictures.size(), count);
 }
 
 // Pages must not contain colors or fonts of their own, or a second theme would only change a part of them.

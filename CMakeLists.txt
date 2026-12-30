@@ -59,7 +59,6 @@ configure_file(config/notices.hpp.in generated/notices.hpp @ONLY)
 # Everything except main() is a library, so that the tests link the same code.
 add_library(u1-gui-core STATIC
     src/app/display.cpp
-    src/app/gallery.cpp
     src/device/device_indicators.cpp
     src/device/job_runner.cpp
     src/device/storage.cpp
@@ -129,6 +128,12 @@ if(U1_GUI_STATIC)
     target_link_options(u1-gui PRIVATE -static)
 endif()
 set_target_properties(u1-gui PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+# Saves a picture of every screen. It is a program of its own, so that nothing of it goes to the printer.
+add_executable(u1-gui-preview EXCLUDE_FROM_ALL src/app/gallery_main.cpp src/app/gallery.cpp)
+target_link_libraries(u1-gui-preview PRIVATE u1-gui-core)
+target_compile_options(u1-gui-preview PRIVATE -Wall -Wextra -Wpedantic)
+set_target_properties(u1-gui-preview PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
 option(U1_GUI_TESTS "Build the tests" OFF)
 if(U1_GUI_TESTS)

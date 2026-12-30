@@ -273,7 +273,7 @@ Wifi::~Wifi()
         stop_ = true;
     }
     wake_.notify_one();
-    worker_.join();
+    if (worker_.joinable()) worker_.join();
 }
 
 // Copies the status under the lock.
@@ -287,7 +287,7 @@ WifiStatus Wifi::snapshot()
 bool Wifi::queue(Job job)
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!status_.available || job_ || (status_.busy && job.task != Task::disconnect && job.task != Task::disable)) return false;
+    if (!worker_.joinable() || !status_.available || job_ || (status_.busy && job.task != Task::disconnect && job.task != Task::disable)) return false;
     job_ = std::move(job);
     status_.busy = true;
     status_.message = "Working...";

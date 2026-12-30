@@ -2,7 +2,6 @@
 // the main loop until the program is told to stop.
 
 #include "app/display.hpp"
-#include "app/gallery.hpp"
 #include "device/device_indicators.hpp"
 #include "device/storage.hpp"
 #include "device/system.hpp"
@@ -33,7 +32,6 @@ struct Arguments {
     std::string touch;
     std::string socket = "/home/lava/printer_data/comms/moonraker.sock";
     std::string preferences = "/home/lava/printer_data/config/u1-gui-timeout";
-    std::string gallery;
     bool power_down = true;
 };
 
@@ -41,7 +39,7 @@ struct Arguments {
 void print_usage()
 {
     std::cout << "u1-gui [--fb PATH] [--touch PATH] [--socket PATH] [--preferences PATH] [--no-power-down]\n"
-                 "u1-gui --preview DIRECTORY | --licenses | --version | --help\n";
+                 "u1-gui --licenses | --version | --help\n";
 }
 
 // Fills `arguments` from the environment and then from the command line, which wins. Returns an exit status when the
@@ -73,8 +71,7 @@ std::optional<int> parse(int argc, char** argv, Arguments& arguments)
             continue;
         }
         std::string* target = option == "--fb" ? &arguments.framebuffer : option == "--touch" ? &arguments.touch :
-                              option == "--socket" ? &arguments.socket : option == "--preferences" ? &arguments.preferences :
-                              option == "--preview" ? &arguments.gallery : nullptr;
+                              option == "--socket" ? &arguments.socket : option == "--preferences" ? &arguments.preferences : nullptr;
         if (!target || index + 1 == argc || !argv[index + 1][0]) {
             print_usage();
             return 2;
@@ -147,7 +144,7 @@ int run(const Arguments& arguments)
 }
 }
 
-// Sets up LVGL and its clock, then either draws the preview pictures or starts the interface.
+// Sets up LVGL and its clock, then starts the interface.
 int main(int argc, char** argv)
 {
     Arguments arguments;
@@ -157,7 +154,6 @@ int main(int argc, char** argv)
         return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
             Clock::now().time_since_epoch()).count());
     });
-    if (!arguments.gallery.empty()) return app::write_gallery(arguments.gallery);
     std::signal(SIGINT, [](int) { stopped = 1; });
     std::signal(SIGTERM, [](int) { stopped = 1; });
     return run(arguments);

@@ -50,6 +50,8 @@ public:
     // Starts the thread. It only watches until an action is called.
     Wifi() : Wifi(Options{}) {}
     explicit Wifi(Options options);
+    // Always reports this, for pictures without a printer. No action can be started.
+    explicit Wifi(WifiStatus sample) : status_(std::move(sample)) {}
     ~Wifi();
     WifiStatus snapshot();
     // Looks for networks nearby.

@@ -80,12 +80,12 @@ Both Docker and local builds the compiled gui will be in `dist-arm64/u1-gui`
 
 ### Previewing on a computer
 
-Screens can be visualized without a printer. This saves them as 480 × 320 PPM images, filled with sample data. This is currently only built outside of Docker.
+Screens can be visualized without a printer. This saves them as 480 × 320 PNG images, filled with sample data. This is currently only built outside of Docker.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --target u1-gui
-build/u1-gui --preview build/preview
+cmake --build build --target u1-gui-preview
+build/u1-gui-preview build/preview
 ```
 
 ### Running the tests
@@ -135,7 +135,6 @@ The printer's `lmd` service starts the screen, and restarts it again when it clo
 | `--socket PATH` | Moonraker socket | `/home/lava/printer_data/comms/moonraker.sock` |
 | `--preferences PATH` | Where the screen settings are saved | `/home/lava/printer_data/config/u1-gui-timeout` |
 | `--no-power-down` | Only draw a sleeping screen black, and leave its backlight on | |
-| `--preview DIRECTORY` | Save pictures of the main screens and exit | |
 | `--licenses` | Show the licenses of the built-in libraries, icons and fonts | |
 | `--version`, `--help` | Show the version or the options | |
 

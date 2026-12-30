@@ -16,5 +16,6 @@ endforeach()
 target_compile_definitions(test-units PRIVATE FAKE_SUPPLICANT="$<TARGET_FILE:fake-supplicant>")
 add_dependencies(test-units fake-supplicant)
 
-# This is part of the program, not of the library.
+# These are parts of a program, not of the library.
 target_sources(test-units PRIVATE ../src/app/display.cpp)
+target_sources(test-ui PRIVATE ../src/app/gallery.cpp)

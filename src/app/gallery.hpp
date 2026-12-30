@@ -1,10 +1,11 @@
-// Pictures of the main screens, for looking at the interface without a printer.
+// Pictures of every screen, for looking at the interface without a printer.
 
 #pragma once
 
 #include <filesystem>
 
 namespace app {
-// Draws the main screens with sample data and writes them as PPM images. Returns an exit status.
+// Draws every screen, and the most important pop-ups, with sample data. Writes them as PNG images, whose names start
+// with the part of the menu that they belong to. Returns an exit status.
 int write_gallery(const std::filesystem::path& directory);
 }

@@ -52,6 +52,9 @@ enum class ServiceStep {
 class Moonraker {
 public:
     explicit Moonraker(std::string path);
+    // Starts with made-up values, for pictures without a printer. Actions are accepted as usual, but go nowhere as long
+    // as poll() is not called.
+    explicit Moonraker(PrinterState sample) : state_(std::move(sample)) {}
     ~Moonraker();
     Moonraker(const Moonraker&) = delete;
     Moonraker& operator=(const Moonraker&) = delete;
