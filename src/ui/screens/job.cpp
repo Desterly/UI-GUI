@@ -515,7 +515,7 @@ void ObjectsScreen::draw_map()
         Widgets::align_center(number);
         lv_obj_center(number);
         auto* line = lv_line_create(map_);
-        lv_obj_remove_flag(line, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_clickable(line, false);
         lv_line_set_points(line, points.data(), static_cast<uint32_t>(points.size()));
         lv_obj_set_style_line_width(line, chosen ? 3 : 2, 0);
         lv_obj_set_style_line_color(line, lv_color_hex(color), 0);

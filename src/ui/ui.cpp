@@ -23,7 +23,7 @@ Ui::Ui(lv_display_t* display, Moonraker& printer, const PrinterState& state, Opt
       alerts_(*this, root_, widgets_),
       sleeper_(display, widgets_, options_.display_power)
 {
-    lv_obj_remove_flag(root_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(root_, false);
     lv_obj_set_style_bg_opa(root_, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_all(root_, 0, 0);
     translator_.select(settings_.language());
@@ -309,7 +309,7 @@ lv_obj_t* Ui::picture_file(lv_obj_t* parent, const std::string& path, int left, 
         lv_obj_delete(image);
         return nullptr;
     }
-    lv_obj_remove_flag(image, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(image, false);
     const int box_width = widgets_.x(width);
     const int box_height = widgets_.y(height);
     const int scale = std::max(1, std::min({box_width * 256 / natural_width, box_height * 256 / natural_height, 256}));

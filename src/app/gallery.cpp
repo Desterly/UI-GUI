@@ -293,7 +293,7 @@ public:
     {
         ui.refresh();
         auto* target = find_label(ui.root(), text);
-        while (target && !lv_obj_has_flag(target, LV_OBJ_FLAG_CLICKABLE)) target = lv_obj_get_parent(target);
+        while (target && !lv_obj_is_clickable(target)) target = lv_obj_get_parent(target);
         if (target && target != ui.root() && !lv_obj_has_state(target, LV_STATE_DISABLED)) {
             lv_obj_send_event(target, LV_EVENT_CLICKED, nullptr);
             return;

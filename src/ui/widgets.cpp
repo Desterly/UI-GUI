@@ -72,7 +72,8 @@ struct LabelData {
 LabelData& data_of(lv_obj_t* label) { return *static_cast<LabelData*>(lv_obj_get_user_data(label)); }
 
 // Tells the lists of a page from other widgets that can scroll, such as a text field.
-constexpr auto list_mark = LV_OBJ_FLAG_USER_1;
+// The first of the four flags that LVGL leaves to the program.
+constexpr uint32_t list_mark = 0;
 // The height of a list entry, and the distance to the next one.
 constexpr int row_height = 46;
 constexpr int row_pitch = 50;
@@ -88,7 +89,7 @@ lv_obj_t* Widgets::panel(lv_obj_t* parent, int left, int top, int width, int hei
     lv_obj_set_style_bg_color(object, lv_color_hex(theme().card), 0);
     lv_obj_set_style_bg_opa(object, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(object, theme().radius, 0);
-    lv_obj_remove_flag(object, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(object, false);
     return object;
 }
 
@@ -244,7 +245,7 @@ lv_obj_t* Widgets::hot_spot(lv_obj_t* parent, int left, int top, int width, int 
 lv_obj_t* Widgets::patch(lv_obj_t* parent, int left, int top, int width, int height, uint32_t color) const
 {
     auto* object = panel(parent, left, top, width, height);
-    lv_obj_remove_flag(object, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(object, false);
     lv_obj_set_style_radius(object, theme().patch_radius, 0);
     lv_obj_set_style_border_width(object, 1, 0);
     lv_obj_set_style_border_color(object, lv_color_hex(theme().button_line), 0);
@@ -258,7 +259,7 @@ lv_obj_t* Widgets::patch(lv_obj_t* parent, int left, int top, int width, int hei
 lv_obj_t* Widgets::check_box(lv_obj_t* parent, int left, int top, bool on) const
 {
     auto* box = panel(parent, left, top, 21, 21);
-    lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(box, false);
     lv_obj_set_style_radius(box, theme().patch_radius, 0);
     set_background(box, on ? theme().accent : theme().track);
     if (on) text(box, LV_SYMBOL_OK, 3, 1, 18, theme().small, theme().on_accent);
@@ -280,8 +281,8 @@ lv_obj_t* Widgets::scroll(lv_obj_t* parent, int top, int height, int left, int w
     auto* list = panel(parent, left, top, width ? width : width_of(parent) - 28, height);
     lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, 0);
     lv_obj_set_style_radius(list, 0, 0);
-    lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(list, list_mark);
+    lv_obj_set_scrollable(list, true);
+    lv_obj_set_user_flag(list, list_mark, true);
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
     lv_obj_set_style_width(list, 4, LV_PART_SCROLLBAR);
@@ -303,7 +304,7 @@ lv_obj_t* Widgets::find_scroll(lv_obj_t* page)
 {
     for (uint32_t index = 0; index < lv_obj_get_child_count(page); ++index) {
         auto* child = lv_obj_get_child(page, static_cast<int32_t>(index));
-        if (lv_obj_has_flag(child, list_mark)) return child;
+        if (lv_obj_get_user_flag(child, list_mark)) return child;
     }
     return nullptr;
 }
@@ -416,11 +417,11 @@ lv_obj_t* Widgets::slider(lv_obj_t* parent, int left, int top, int width, int lo
 lv_obj_t* Widgets::meter(lv_obj_t* parent, int left, int top, int width, int height) const
 {
     auto* track = panel(parent, left, top, width, height);
-    lv_obj_remove_flag(track, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(track, false);
     lv_obj_set_style_radius(track, height / 2, 0);
     set_background(track, theme().track);
     auto* filled = panel(track, 0, 0, 1, height);
-    lv_obj_remove_flag(filled, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(filled, false);
     lv_obj_set_style_radius(filled, height / 2, 0);
     set_background(filled, theme().accent);
     set_meter(track, 0);
@@ -440,7 +441,7 @@ lv_obj_t* Widgets::spinner(lv_obj_t* parent, int left, int top, int size) const
     lv_spinner_set_anim_params(object, 1200, 80);
     lv_obj_set_pos(object, x(left), y(top));
     lv_obj_set_size(object, y(size), y(size));
-    lv_obj_remove_flag(object, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(object, false);
     for (const auto part : {LV_PART_MAIN, LV_PART_INDICATOR}) {
         lv_obj_set_style_arc_width(object, y(size > 30 ? 5 : 3), part);
         lv_obj_set_style_arc_color(object, lv_color_hex(part == LV_PART_MAIN ? theme().track : theme().accent), part);
@@ -504,8 +505,7 @@ void Widgets::enable(lv_obj_t* widget, bool enabled)
 // Hidden widgets take no taps either.
 void Widgets::show(lv_obj_t* widget, bool visible)
 {
-    if (visible) lv_obj_remove_flag(widget, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(widget, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(widget, !visible);
 }
 
 // Setting a style draws the widget again even when nothing changes, so compare first.
@@ -525,7 +525,7 @@ void Widgets::set_text_color(lv_obj_t* widget, uint32_t color)
 // Also makes the widget react to taps, which labels and panels do not by default.
 void Widgets::on_click(lv_obj_t* widget, Click action)
 {
-    lv_obj_add_flag(widget, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(widget, true);
     on_event(widget, LV_EVENT_CLICKED, std::move(action));
 }
 

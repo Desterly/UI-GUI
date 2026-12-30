@@ -210,7 +210,7 @@ void FilesScreen::add_row(int index, const FileEntry& file)
         make_.text(item, LV_SYMBOL_FILE, 15, 12, 24, theme().strong, theme().subtle);
     } else {
         auto* image = lv_image_create(item);
-        lv_obj_remove_flag(image, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_clickable(image, false);
         lv_obj_set_pos(image, make_.x(4), make_.y(3));
         lv_obj_set_size(image, make_.y(40), make_.y(40));
         lv_image_set_src(image, ("A:" + thumbnail).c_str());

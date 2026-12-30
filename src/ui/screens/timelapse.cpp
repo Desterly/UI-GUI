@@ -109,7 +109,7 @@ void TimelapseScreen::add_row(int index, const Timelapse& video)
                           access(picture.c_str(), R_OK) == 0;
     if (drawable) {
         auto* image = lv_image_create(item);
-        lv_obj_remove_flag(image, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_clickable(image, false);
         lv_obj_set_pos(image, make_.x(6), make_.y(4));
         lv_obj_set_size(image, make_.x(64), make_.y(48));
         lv_image_set_src(image, ("A:" + picture).c_str());

@@ -14,7 +14,7 @@ lv_obj_t* Dialogs::open(lv_opa_t opacity)
     Widgets::set_background(layer_, theme().page);
     lv_obj_set_style_bg_opa(layer_, opacity, 0);
     lv_obj_set_style_radius(layer_, 0, 0);
-    lv_obj_add_flag(layer_, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(layer_, true);
     return layer_;
 }
 

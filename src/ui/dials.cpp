@@ -143,7 +143,7 @@ lv_obj_t* Widgets::dial(lv_obj_t* parent, int left, int top, int size, int low, 
     auto* object = panel(parent, left, top, size, size);
     // Round on every display.
     lv_obj_set_size(object, y(size), y(size));
-    lv_obj_remove_flag(object, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(object, false);
     lv_obj_set_style_radius(object, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_border_width(object, 2, 0);
     lv_obj_set_style_border_color(object, lv_color_hex(theme().line), 0);
@@ -167,7 +167,7 @@ void Widgets::set_dial(lv_obj_t* object, std::optional<int> value, std::optional
 lv_obj_t* Widgets::level(lv_obj_t* parent, int left, int top, int width, int height) const
 {
     auto* object = panel(parent, left, top, width, height);
-    lv_obj_remove_flag(object, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(object, false);
     lv_obj_set_style_bg_opa(object, LV_OPA_TRANSP, 0);
     lv_obj_set_style_radius(object, 0, 0);
     keep(object, new Level);

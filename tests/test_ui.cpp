@@ -151,12 +151,12 @@ struct Fixture {
         visit(lv_obj_get_child(ui->root(), 0), [&](lv_obj_t* object) {
             if (label_text(object) == title) entry = lv_obj_get_parent(object);
         });
-        CHECK(entry && !lv_obj_has_flag(entry, LV_OBJ_FLAG_HIDDEN));
+        CHECK(entry && !lv_obj_is_hidden(entry));
         lv_obj_send_event(entry, LV_EVENT_CLICKED, nullptr);
         settle(.02);
     }
     // Whether the menu offers this now.
-    bool offers(const std::string& title) { return !lv_obj_has_flag(lv_obj_get_parent(find(title)), LV_OBJ_FLAG_HIDDEN); }
+    bool offers(const std::string& title) { return !lv_obj_is_hidden(lv_obj_get_parent(find(title))); }
     // Every text on the page, for the message of a failed test.
     std::string dump()
     {
@@ -1390,7 +1390,7 @@ TEST(heaters_can_be_turned_off_together)
     Fixture f;
     f.ui->restart_at<ControlsScreen>();
     f.settle();
-    const auto offered = [&f] { return !lv_obj_has_flag(lv_obj_get_parent(f.find("Turn off heaters")), LV_OBJ_FLAG_HIDDEN); };
+    const auto offered = [&f] { return !lv_obj_is_hidden(lv_obj_get_parent(f.find("Turn off heaters"))); };
     CHECK(!offered());
     f.status(R"({"extruder1": {"temperature": 90, "target": 200}})");
     CHECK(offered());
@@ -2246,9 +2246,9 @@ TEST(a_password_can_be_read_and_corrected)
     CHECK(lv_textarea_get_password_mode(field));
     // The keyboard goes away and comes back.
     lv_obj_send_event(keys, LV_EVENT_CANCEL, nullptr);
-    CHECK(lv_obj_has_flag(keys, LV_OBJ_FLAG_HIDDEN));
+    CHECK(lv_obj_is_hidden(keys));
     lv_obj_send_event(field, LV_EVENT_CLICKED, nullptr);
-    CHECK(!lv_obj_has_flag(keys, LV_OBJ_FLAG_HIDDEN));
+    CHECK(!lv_obj_is_hidden(keys));
     lv_textarea_set_text(field, "typing error");
     lv_obj_send_event(field, LV_EVENT_READY, nullptr);
     f.settle();

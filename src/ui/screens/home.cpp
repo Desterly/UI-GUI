@@ -32,7 +32,7 @@ void HomeScreen::build()
     create_glyph(bell, Glyph::bell, make_.x(10), make_.y(9), theme().ink);
     Widgets::on_click(bell, [this] { ui_.open<MessagesScreen>(); });
     auto* badge = make_.panel(bell, 26, 1, 20, 20);
-    lv_obj_remove_flag(badge, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(badge, false);
     lv_obj_set_style_radius(badge, LV_RADIUS_CIRCLE, 0);
     Widgets::set_background(badge, theme().accent);
     messages_ = make_.text(badge, "", 0, 0, 20, theme().small, theme().on_accent);
@@ -72,7 +72,7 @@ void HomeScreen::build_filament(int index)
     lv_obj_set_style_clip_corner(swatch, true, 0);
     for (auto*& band : slot.bands) {
         band = make_.panel(swatch, -1, -1, 9, 34);
-        lv_obj_remove_flag(band, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_clickable(band, false);
         lv_obj_set_style_radius(band, 0, 0);
     }
     slot.material = make_.fitting_text(card, "", 18, 4, 70, theme().small, theme().ink);

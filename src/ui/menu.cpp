@@ -29,7 +29,7 @@ void Menu::build(lv_obj_t* parent, Section current)
         tint_glyph(lv_obj_get_child(files_, 0), theme().accent);
         // Like the hand of a gauge, it points at the open page. It is only as high as the icon, because names can be long.
         auto* hand = make_.panel(files_, 0, 8, 4, 26);
-        lv_obj_remove_flag(hand, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_clickable(hand, false);
         lv_obj_set_style_radius(hand, 0, 0);
         Widgets::set_background(hand, theme().accent);
     }
@@ -41,7 +41,7 @@ void Menu::build(lv_obj_t* parent, Section current)
 
 void Menu::update(bool working)
 {
-    if (lv_obj_has_flag(stop_, LV_OBJ_FLAG_HIDDEN) != working) return;
+    if (lv_obj_is_hidden(stop_) != working) return;
     Widgets::show(stop_, working);
     Widgets::show(files_, !working);
 }

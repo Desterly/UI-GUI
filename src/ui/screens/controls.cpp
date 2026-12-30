@@ -98,7 +98,7 @@ void ControlsScreen::build_control()
     auto* frame = dials_[static_cast<int>(Control::light)];
     auto* cover = make_.panel(frame, 0, 0, 72, 72);
     lv_obj_set_style_radius(cover, LV_RADIUS_CIRCLE, 0);
-    lv_obj_remove_flag(cover, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(cover, false);
     lv_obj_center(cover);
     light_ = create_glyph(frame, Glyph::light, 0, 0, theme().disabled);
     lv_obj_center(light_);

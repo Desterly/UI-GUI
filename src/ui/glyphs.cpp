@@ -56,7 +56,7 @@ lv_obj_t* create_glyph(lv_obj_t* parent, Glyph glyph, int left, int top, uint32_
     auto* icon = lv_image_create(parent);
     lv_image_set_src(icon, image_of(glyph));
     lv_obj_set_pos(icon, left, top);
-    lv_obj_remove_flag(icon, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(icon, false);
     lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, 0);
     lv_obj_set_style_image_recolor(icon, lv_color_hex(color), 0);
     return icon;

@@ -100,7 +100,7 @@ void Screen::refresh()
 {
     if (connection_) make_.set(connection_, state_.ready ? "" : ui_.connection_text());
     const auto toggle = [](lv_obj_t* widget, bool visible) {
-        if (widget && lv_obj_has_flag(widget, LV_OBJ_FLAG_HIDDEN) == visible) Widgets::show(widget, visible);
+        if (widget && lv_obj_is_hidden(widget) == visible) Widgets::show(widget, visible);
     };
     // They share a place.
     toggle(spinner_, state_.busy && !(stop_ && state_.working()));
