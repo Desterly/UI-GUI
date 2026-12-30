@@ -72,6 +72,8 @@ public:
     Section section() const override { return Section::home; }
     void build() override;
     void update() override;
+    // The print has failed, or can be saved.
+    bool stays_open() const override { return state_.job == "error" || state_.recovery == true; }
 
 private:
     // What the page is about at the moment.

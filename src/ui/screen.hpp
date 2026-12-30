@@ -35,6 +35,8 @@ public:
     virtual Section section() const { return Section::none; }
     // The display must not turn off now, because the user is working at the printer.
     virtual bool keep_awake() const { return false; }
+    // The page must not make way for Home by itself, because it shows a problem or something is not finished yet.
+    virtual bool stays_open() const { return keep_awake(); }
 
     // Actions that several pages offer. They ask first when it matters.
     void heat_bed();

@@ -551,6 +551,7 @@ void save_settings(Gallery& gallery)
     gallery.save("settings-device-name", page<IdentityScreen>());
     gallery.save("settings-language", page<LanguageScreen>());
     gallery.save("settings-screen-timeout", page<TimeoutScreen>());
+    gallery.save("settings-return-to-home", page<ReturnHomeScreen>());
     gallery.save("settings-storage", page<StorageScreen>());
     gallery.save("settings-time-lapse", page<TimelapseScreen>());
     gallery.save("settings-preferences", page<PreferencesScreen>());

@@ -105,6 +105,7 @@ public:
     void update() override;
     bool leave() override;
     bool keep_awake() const override { return state_.feeding.active(); }
+    bool stays_open() const override { return keep_awake() || state_.feeding.state == FeedingJob::State::failed; }
 
 private:
     std::string advice() const;
@@ -126,6 +127,7 @@ public:
     void update() override;
     bool leave() override;
     bool keep_awake() const override { return started(); }
+    bool stays_open() const override;
 
 private:
     // What the page shows at one stage, and what its two buttons do.

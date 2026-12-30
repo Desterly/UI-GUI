@@ -457,6 +457,13 @@ bool ManualLoadScreen::started() const
            (step.rfind("manual_sta_", 0) == 0 && step != "manual_sta_finish" && step != "manual_sta_fail");
 }
 
+// All steps that did not work end alike.
+bool ManualLoadScreen::stays_open() const
+{
+    const auto& step = state_.feeders[tool_].step;
+    return started() || (step.size() > 5 && step.compare(step.size() - 5, 5, "_fail") == 0);
+}
+
 // Translates the feeder's current step into text and buttons.
 ManualLoadScreen::Stage ManualLoadScreen::stage() const
 {

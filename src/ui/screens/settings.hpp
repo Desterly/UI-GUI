@@ -41,6 +41,14 @@ public:
     void build() override;
 };
 
+// When a page makes way for Home.
+class ReturnHomeScreen : public Screen {
+public:
+    using Screen::Screen;
+    Section section() const override { return Section::settings; }
+    void build() override;
+};
+
 // The language of the interface.
 class LanguageScreen : public Screen {
 public:

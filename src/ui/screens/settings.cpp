@@ -40,6 +40,8 @@ void SettingsScreen::build()
     add("Maintenance", [this] { ui_.open<MaintenanceScreen>(); });
     make_.set(make_.value_row(list, index++, "Screen timeout", [this] { ui_.open<TimeoutScreen>(); }, 100, true),
               timeout_label(ui_.settings().screen_timeout()));
+    make_.set(make_.value_row(list, index++, "Return to Home", [this] { ui_.open<ReturnHomeScreen>(); }, 100, true),
+              timeout_label(ui_.settings().home_timeout()));
     add("Export time-lapse", [this] { ui_.open<TimelapseScreen>(); });
     add("Storage capacity", [this] { ui_.open<StorageScreen>(); });
     add("About", [this] { ui_.open<AboutScreen>(); });
@@ -117,6 +119,23 @@ void TimeoutScreen::build()
         Widgets::enable(option, false);
         Widgets::set_text_color(title, theme().disabled);
         if (on) Widgets::set_background(box, theme().disabled);
+    }
+    notice(292);
+}
+
+// Choosing a time saves it and closes the page.
+void ReturnHomeScreen::build()
+{
+    header("Return to Home");
+    make_.text(root_, "Goes back to Home when the printer is done and the screen is not used for this long. Problems stay on the screen.",
+               14, 53, 376, theme().small, theme().subtle, 3);
+    int index = 0;
+    for (const int seconds : SettingsStore::home_timeouts) {
+        make_.option(root_, timeout_label(seconds), 14 + index % 2 * 192, 114 + index / 2 * 58, 184, 50, [this, seconds] {
+            if (ui_.settings().save_home_timeout(seconds)) ui_.back();
+            else say("Could not save this setting");
+        }, seconds == ui_.settings().home_timeout());
+        ++index;
     }
     notice(292);
 }

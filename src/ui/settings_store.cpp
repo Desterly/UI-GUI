@@ -1,4 +1,4 @@
-// Keeps the settings of the interface in three small text files next to each other.
+// Keeps the settings of the interface in small text files next to each other.
 
 #include "ui/settings_store.hpp"
 
@@ -7,14 +7,23 @@
 #include <algorithm>
 #include <fstream>
 
+namespace {
+// Reads a file with one number, which has to be one of the choices. Otherwise the setting keeps its value.
+template<std::size_t count>
+void read_choice(const std::string& path, const std::array<int, count>& choices, int& setting)
+{
+    std::ifstream file(path);
+    int value = 0;
+    if (file >> value && std::find(choices.begin(), choices.end(), value) != choices.end()) setting = value;
+}
+}
+
 // Reads whatever is there. Missing files and values that make no sense leave the defaults.
 SettingsStore::SettingsStore(std::string path) : path_(std::move(path))
 {
     if (path_.empty()) return;
-    std::ifstream timeout(path_);
-    int seconds = 0;
-    if (timeout >> seconds &&
-        std::find(screen_timeouts.begin(), screen_timeouts.end(), seconds) != screen_timeouts.end()) screen_timeout_ = seconds;
+    read_choice(path_, screen_timeouts, screen_timeout_);
+    read_choice(path_ + ".home", home_timeouts, home_timeout_);
 
     std::ifstream options(path_ + ".options");
     std::string name;
@@ -36,6 +45,14 @@ bool SettingsStore::save_screen_timeout(int seconds)
 {
     if (!path_.empty() && !write_atomically(path_, std::to_string(seconds) + "\n")) return false;
     screen_timeout_ = seconds;
+    return true;
+}
+
+// So does this one.
+bool SettingsStore::save_home_timeout(int seconds)
+{
+    if (!path_.empty() && !write_atomically(path_ + ".home", std::to_string(seconds) + "\n")) return false;
+    home_timeout_ = seconds;
     return true;
 }
 

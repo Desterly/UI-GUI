@@ -17,6 +17,7 @@ public:
     Section section() const override { return Section::home; }
     void build() override;
     void update() override;
+    bool stays_open() const override { return true; }
 
 private:
     lv_obj_t* list_ = nullptr;
@@ -31,6 +32,7 @@ class MessageScreen : public Screen {
 public:
     MessageScreen(Ui& ui, DeviceMessage message) : Screen(ui), message_(std::move(message)) {}
     void build() override;
+    bool stays_open() const override { return true; }
 
 private:
     DeviceMessage message_;
@@ -78,6 +80,7 @@ public:
     void update() override;
     bool leave() override;
     bool keep_awake() const override { return installing(); }
+    bool stays_open() const override { return installing() || seen_.state == "failed"; }
 
 private:
     // An update is being installed.

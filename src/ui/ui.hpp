@@ -118,6 +118,10 @@ private:
     void update_prompts();
     // The page that is shown until the printer is ready.
     void show_startup();
+    // Goes back to Home when nobody needs the page anymore, if the user wants that.
+    void return_home();
+    // Everything that was started has ended, and nothing on the display waits for an answer.
+    bool settled() const;
     // Watches the top cover being put on and taken off.
     void update_cover();
     // Tells the printer that an update is being installed, and that it failed.
@@ -138,6 +142,8 @@ private:
     Alerts alerts_;
     Sleeper sleeper_;
     Indicators indicators_;
+    // When settled() became true, by LVGL's clock.
+    uint32_t settled_at_ = 0;
     // Which of the questions below is open now.
     enum class Prompt { none, startup, access, recovery } prompt_ = Prompt::none;
     // The user chose to go on without the printer, until it is ready again.

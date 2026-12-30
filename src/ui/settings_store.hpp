@@ -11,6 +11,8 @@ class SettingsStore {
 public:
     // In seconds. 0 keeps the screen on.
     static constexpr std::array<int, 4> screen_timeouts{300, 900, 1800, 0};
+    // In seconds. 0 leaves every page open.
+    static constexpr std::array<int, 5> home_timeouts{120, 300, 600, 900, 0};
 
     // An empty path keeps everything in memory.
     explicit SettingsStore(std::string path);
@@ -18,6 +20,9 @@ public:
     // Seconds until the display turns off. Every save function returns false if the file could not be written.
     int screen_timeout() const { return screen_timeout_; }
     bool save_screen_timeout(int seconds);
+    // Seconds until a page that is not needed anymore makes way for Home.
+    int home_timeout() const { return home_timeout_; }
+    bool save_home_timeout(int seconds);
     // The display stays on during a job, whatever the timeout is.
     bool awake_while_printing() const { return awake_while_printing_; }
     bool save_awake_while_printing(bool on);
@@ -56,5 +61,6 @@ private:
     bool root_access_ = false;
     std::string path_;
     int screen_timeout_ = 900;
+    int home_timeout_ = 0;
     std::string language_ = "en-GB";
 };

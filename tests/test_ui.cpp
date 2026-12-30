@@ -862,6 +862,121 @@ TEST(the_display_can_stay_on_while_printing)
     f.screenshot("timeout-never");
 }
 
+TEST(pages_return_to_home_when_nothing_is_left_to_do)
+{
+    Fixture f;
+    static uint32_t offset = 0;
+    lv_tick_set_cb([] {
+        return offset + static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+    });
+    const auto wait = [&f](int seconds) {
+        offset += static_cast<uint32_t>(seconds) * 1000;
+        f.settle();
+    };
+    const auto touch = [&f] {
+        lv_display_trigger_activity(f.display);
+        f.settle();
+    };
+    // Off at first.
+    f.ui->open<AboutScreen>();
+    touch();
+    wait(3600);
+    CHECK(f.ui->is_open<AboutScreen>());
+    f.ui->home();
+    f.ui->open<SettingsScreen>();
+    f.settle();
+    f.tap("Return to Home");
+    f.screenshot("return-home");
+    f.tap("2 minutes");
+    CHECK_EQUAL(f.ui->settings().home_timeout(), 120);
+    CHECK(f.ui->is_open<SettingsScreen>() && !f.ui->is_open<ReturnHomeScreen>());
+
+    // Every touch starts the time again.
+    touch();
+    wait(110);
+    CHECK(f.ui->is_open<SettingsScreen>());
+    touch();
+    wait(110);
+    CHECK(f.ui->is_open<SettingsScreen>());
+    wait(20);
+    CHECK(!f.ui->is_open<SettingsScreen>());
+
+    // Unloading takes as long as it takes. The time starts when it has ended.
+    const auto unload = [&f, &touch] {
+        f.ui->open<FeederScreen>(true);
+        f.settle();
+        f.tap("Toolhead 1");
+        f.mock.hold("printer.gcode.script");
+        f.tap("Unload");
+        f.accept();
+        touch();
+    };
+    unload();
+    wait(3600);
+    CHECK(f.ui->is_open<FeedingScreen>());
+    for (int step = 0; step < 8 && !f.shows("Filament unloaded"); ++step) {
+        f.mock.reply();
+        f.settle();
+    }
+    CHECK(f.shows("Filament unloaded"));
+    wait(110);
+    CHECK(f.ui->is_open<FeedingScreen>());
+    wait(20);
+    CHECK(!f.ui->is_open<FeedingScreen>() && !f.ui->is_open<FeederScreen>());
+
+    // A failure stays.
+    unload();
+    f.mock.fail("The filament is stuck");
+    f.settle();
+    f.mock.reply();
+    f.settle();
+    CHECK(f.shows("Unloading failed"));
+    wait(3600);
+    CHECK(f.shows("Unloading failed"));
+    f.ui->home();
+
+    // So do messages and questions.
+    f.ui->open<MessageScreen>(DeviceMessage{31, "Filament ran out", 525, 1, 2});
+    touch();
+    wait(3600);
+    CHECK(f.ui->is_open<MessageScreen>());
+    f.ui->home();
+    f.ui->open<AboutScreen>();
+    f.ui->dialogs().inform("Problem", "Text");
+    touch();
+    wait(3600);
+    CHECK(f.ui->is_open<AboutScreen>());
+    f.ui->dialogs().close();
+    wait(130);
+    CHECK(!f.ui->is_open<AboutScreen>());
+
+    // Nothing changes during a print. Home is the page of the print during a pause.
+    f.status(R"({"print_stats": {"state": "printing"}, "machine_state_manager": {"main_state": 1}})");
+    CHECK(f.ui->is_open<PrintScreen>());
+    f.ui->restart_at<FilamentScreen>();
+    touch();
+    wait(3600);
+    CHECK(f.ui->is_open<FilamentScreen>());
+    f.status(R"({"print_stats": {"state": "paused"}})");
+    wait(130);
+    CHECK(!f.ui->is_open<FilamentScreen>() && f.ui->is_open<PrintScreen>());
+    wait(3600);
+    CHECK(f.ui->is_open<PrintScreen>());
+    f.status(R"({"print_stats": {"state": "complete"}, "machine_state_manager": {"main_state": 0}})");
+    wait(110);
+    CHECK(f.ui->is_open<PrintScreen>());
+    wait(20);
+    CHECK(!f.ui->is_open<PrintScreen>());
+
+    // A failed print waits to be seen.
+    f.status(R"({"print_stats": {"state": "error"}})");
+    f.ui->open<PrintScreen>();
+    touch();
+    wait(3600);
+    CHECK(f.ui->is_open<PrintScreen>());
+}
+
 TEST(text_set_later_is_translated)
 {
     const std::filesystem::path root = "/tmp/u1-gui-test-resource";
@@ -1961,6 +2076,7 @@ void visit_every_screen(Fixture& f)
     visit_screen<SettingsScreen>(f, "settings");
     visit_screen<AboutScreen>(f, "about");
     visit_screen<TimeoutScreen>(f, "timeout");
+    visit_screen<ReturnHomeScreen>(f, "return-home-page");
     visit_screen<LanguageScreen>(f, "language");
     visit_screen<PreferencesScreen>(f, "preferences");
     visit_screen<MonitoringScreen>(f, "monitoring");

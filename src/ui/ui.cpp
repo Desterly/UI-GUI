@@ -54,6 +54,7 @@ void Ui::refresh()
     update_cover();
     mark_update();
     start_wifi();
+    return_home();
     const bool calibrating = std::any_of(state_.calibrations.begin(), state_.calibrations.end(), [](const auto& calibration) {
         return calibration.state == CalibrationResult::State::running;
     });
@@ -62,6 +63,30 @@ void Ui::refresh()
     const bool printing = settings_.awake_while_printing() && state_.active();
     sleeper_.update(settings_.screen_timeout(),
                     asked || calibrating || printing || (!stack_.empty() && stack_.back()->keep_awake()));
+}
+
+// During a print, only a pause counts: Home is the page of the print then. Problems and questions wait for the user. So
+// does every page below the current one, such as a list of calibrations that goes on later.
+bool Ui::settled() const
+{
+    if (stack_.size() < 2 || dialogs_.is_open() || alerts_.is_open()) return false;
+    if (!state_.can_handle_filament() || state_.busy || state_.feeding.active()) return false;
+    if (state_.active() && dynamic_cast<const PrintScreen*>(stack_.back().get())) return false;
+    if (options_.storage && options_.storage->snapshot().busy) return false;
+    return std::none_of(stack_.begin(), stack_.end(), [](const auto& screen) { return screen->stays_open(); });
+}
+
+// The time starts with the last touch, or when everything has ended if that was later.
+void Ui::return_home()
+{
+    const auto timeout = static_cast<uint32_t>(settings_.home_timeout()) * 1000;
+    if (!timeout || !settled()) {
+        settled_at_ = lv_tick_get();
+        return;
+    }
+    if (lv_tick_elaps(settled_at_) < timeout || lv_display_get_inactive_time(lv_obj_get_display(root_)) < timeout) return;
+    settled_at_ = lv_tick_get();
+    go(Section::home);
 }
 
 // Covers the page until the printer is ready. The user can go on without it.

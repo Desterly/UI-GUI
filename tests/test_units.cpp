@@ -100,6 +100,7 @@ TEST(settings_survive_a_restart)
     CHECK(store.save_wifi_on(false) && !SettingsStore(path).wifi_on());
     CHECK(store.save_match_filament(false) && store.save_wifi_compatible(true));
     CHECK(!SettingsStore(path).match_filament() && SettingsStore(path).wifi_compatible());
+    CHECK(SettingsStore(path).home_timeout() == 0 && store.save_home_timeout(600) && SettingsStore(path).home_timeout() == 600);
     std::ofstream(path) << "12345";
     CHECK_EQUAL(SettingsStore(path).screen_timeout(), 900);
     CHECK(!write_atomically((directory.path / "missing" / "file").string(), "x"));

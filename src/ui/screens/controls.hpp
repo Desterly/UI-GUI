@@ -55,6 +55,8 @@ public:
     void build() override;
     void update() override;
     bool leave() override;
+    // Leaving asks a question then.
+    bool stays_open() const override { return introduced_; }
 
 private:
     // In percent. Empty while it is not known.
@@ -111,4 +113,5 @@ public:
     void build() override;
     void update() override;
     bool leave() override;
+    bool stays_open() const override { return true; }
 };
