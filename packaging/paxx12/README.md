@@ -9,6 +9,7 @@ This add's UI-GUI as an option in the extended firmware configuration page.
 | `install.sh` | Copies the mod and the finished program into the firmware project |
 | `overlay/…/scripts/01-install-u1-gui.sh` | Puts the program into the firmware as `/usr/local/bin/u1-gui` |
 | `overlay/…/lmd.d/31-u1-gui.sh` | Starts u1-gui instead of the stock screen when it is selected, and connects to Wi-Fi |
+| `overlay/…/bin/u1-gui-update` | Installs another version of u1-gui without flashing |
 | `overlay/…/functions/27_settings_…_u1_gui.yaml` | Adds u1-gui to the **Touchscreen GUI** setting |
 
 ## What you need
@@ -54,6 +55,24 @@ The result is `~/u1-firmware/firmware/U1_extended_u1gui.bin`.
 ## Installing
 
 Install the extended firmware as normal.  Refer to Paxx12 for more information.
+
+## Updating u1-gui without flashing
+
+Once this firmware is installed, a new version of u1-gui only has to be copied to the printer. Make sure that nothing is printing, then run this in the u1-gui project:
+
+```sh
+ssh root@PRINTER_IP u1-gui-update < dist-arm64/u1-gui
+```
+
+The screen restarts with the new version, which is kept in `/oem/apps/u1-gui` and also used after a restart of the printer. A file that does not run is refused.
+
+To go back to the version in the firmware:
+
+```sh
+ssh root@PRINTER_IP u1-gui-update --remove
+```
+
+A firmware upgrade can delete the copy. The version in the new firmware is used then.
 
 ## Going back
 

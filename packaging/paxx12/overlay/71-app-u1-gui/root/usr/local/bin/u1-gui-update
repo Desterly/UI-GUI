@@ -1,0 +1,67 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Installs another version of u1-gui without flashing the firmware. From a computer:
+#
+#   ssh root@PRINTER_IP u1-gui-update < dist-arm64/u1-gui
+#
+# It goes to /oem, which keeps its files when the printer restarts. `/etc/hooks/lmd.d/31-u1-gui.sh` uses it from then on.
+# `u1-gui-update --remove` goes back to the version in the firmware.
+
+BUILT_IN=/usr/local/bin/u1-gui
+DIRECTORY=/oem/apps/u1-gui
+UPDATE=$DIRECTORY/u1-gui
+NEW=$DIRECTORY/u1-gui.new
+TARGET=/usr/bin/gui
+CONFIG=/oem/printer_data/config/extended/extended2.cfg
+USAGE="usage: u1-gui-update < PROGRAM, or u1-gui-update --remove"
+
+fail() {
+	echo "Error: $*" >&2
+	exit 1
+}
+
+# Puts a program in place of the stock screen and restarts it. A mount stays with the file that it was made for, so it
+# has to be made again after the file was replaced.
+show() {
+	if [ "$(/usr/local/bin/extended-config.py get "$CONFIG" components gui snapmaker 2>/dev/null)" != u1-gui ]; then
+		echo "It will be used when Touchscreen GUI is set to u1-gui."
+		return
+	fi
+	while grep -q " $TARGET " /proc/mounts; do
+		umount -l "$TARGET" || fail "Could not take the old version off. Restart the printer to use the new one."
+	done
+	mount -o ro --bind "$1" "$TARGET" || fail "Could not put it on the screen. Restart the printer to use it."
+	# `lmd` starts it again.
+	killall gui 2>/dev/null || fail "The screen is not running. Restart the printer."
+	echo "The screen restarts now."
+}
+
+[ "$(id -u)" = 0 ] || fail "Only root can do this."
+
+case "$1" in
+	"") ;;
+	--remove)
+		rm -f "$UPDATE" "$NEW" || fail "Could not delete $UPDATE."
+		echo "Using the version in the firmware: $("$BUILT_IN" --version)"
+		show "$BUILT_IN"
+		exit
+		;;
+	*) fail "$USAGE" ;;
+esac
+[ ! -t 0 ] || fail "$USAGE"
+
+# The version in use stays as it is until the new one has proved that it runs.
+mkdir -p "$DIRECTORY" && chmod 755 "$DIRECTORY" || fail "Could not create $DIRECTORY."
+trap 'rm -f "$NEW"' EXIT
+cat > "$NEW" && chmod 755 "$NEW" || fail "Could not write to $DIRECTORY. Is there enough space?"
+VERSION=$("$NEW" --version 2>/dev/null)
+case "$VERSION" in
+	"u1-gui "*) ;;
+	*) fail "This is not a u1-gui program for the printer. Nothing was changed." ;;
+esac
+sync
+mv -f "$NEW" "$UPDATE" || fail "Could not replace $UPDATE."
+sync
+echo "Installed $VERSION"
+show "$UPDATE"

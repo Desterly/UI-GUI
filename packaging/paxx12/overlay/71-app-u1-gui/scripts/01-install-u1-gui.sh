@@ -25,3 +25,4 @@ if ! file -b "$PROGRAM" | grep -q "ARM aarch64.*statically linked"; then
 fi
 
 install -D -m 755 "$PROGRAM" "$1/usr/local/bin/u1-gui"
+chmod 755 "$1/usr/local/bin/u1-gui-update"
